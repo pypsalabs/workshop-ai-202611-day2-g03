@@ -77,7 +77,7 @@ for j, (week, name) in enumerate(WEEKS.items()):
         st.legend_squares(ax, [(st.GROUPS[c], c) for c in mix.columns[::-1]] + [(st.TEXT, "load (dashed)")],
                           loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=7.5)
 
-fig.suptitle("Backcast Germany 2025, current state (calibrate() empty = baseline)", x=0.01, ha="left",
+fig.suptitle("Backcast Germany 2025, current state (WP1 wind applied)", x=0.01, ha="left",
              fontweight="bold")
 fig.savefig(OUT, dpi=300)
 print(OUT)
