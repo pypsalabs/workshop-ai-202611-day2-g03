@@ -71,6 +71,7 @@ def custom_extra_functionality(n, snapshots, snakemake):
     add_core_net_position_limit(n, snapshots)
     add_border_limits(n, m)
     add_reservoir_min_end_soc(n, m, snapshots)
+    add_market_positions(n, m, snapshots)
 
 
 # Core flow-based bidding zones that DE-LU trades with over AC lines; DK and CH are outside Core and keep
@@ -149,3 +150,41 @@ def add_reservoir_min_end_soc(n, m, snapshots):
     lo = xr.DataArray([target[u] for u in units], coords={"name": units})
     m.add_constraints(soc >= lo, name="reservoir-min-end-soc")
     print(f"reservoir end-of-window lower bound on {len(units)} units", flush=True)
+
+
+MARKET_POSITION_SLACK_COST = 1000.0  # EUR/MWh: above any redispatch cost, below load shedding
+
+
+def add_market_positions(n, m, snapshots):
+    """WP4.5a: every zone's net export in the grid run equals its market net position (soft).
+
+    Targets come from calibrate() (keep_market_positions) as the plain attribute n._market_zones.
+    """
+    target = getattr(n, "_market_zones", None)
+    if target is None:
+        return
+    z = n.buses.country.replace({"LU": "DE"})
+    zones = []
+    for zone in target.columns:
+        terms = []
+        for comp, var in (("Line", "Line-s"), ("Link", "Link-p")):
+            df = n.static(comp)
+            if df.empty or var not in m.variables:
+                continue
+            z0, z1 = df.bus0.map(z), df.bus1.map(z)
+            o = list(df.index[(z0 == zone) & (z1 != zone)])
+            i = list(df.index[(z1 == zone) & (z0 != zone)])
+            if o:
+                terms.append(m.variables[var].sel(name=o).sum("name"))
+            if i:
+                terms.append(-1 * m.variables[var].sel(name=i).sum("name"))
+        if not terms:
+            continue
+        expr = sum(terms[1:], terms[0])
+        tgt = xr.DataArray(target[zone].reindex(snapshots).values, coords={"snapshot": snapshots})
+        up = m.add_variables(lower=0, coords=[snapshots], name=f"position-slack-up-{zone}")
+        dn = m.add_variables(lower=0, coords=[snapshots], name=f"position-slack-dn-{zone}")
+        m.add_constraints(expr + up - dn == tgt, name=f"market-position-{zone}")
+        m.objective = m.objective + MARKET_POSITION_SLACK_COST * (up.sum() + dn.sum())
+        zones.append(zone)
+    print(f"market net position pinned (soft) for zones {zones}", flush=True)

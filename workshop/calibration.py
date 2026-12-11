@@ -585,6 +585,97 @@ def unit_commitment(n: pypsa.Network) -> None:
     print(f"Unit commitment: {len(on)} German units committable ({uc_nom[on].sum() / 1e3:.1f} GW), "
           f"{len(mr)} must-run parts ({floor_mw[mr].max().sum() / 1e3:.1f} GW peak)", flush=True)
 
+# Step 4.5a: the grid run keeps every zone's market net position (redispatch from the day-ahead schedule).
+# German TSOs redispatch after the auction; the scheduled exchange of every bidding zone is fixed by then, so
+# congestion is relieved inside each zone. Prototype and results: workshop/notes/grid/ (wp45.py, README.md).
+# The grid variant solves the market version of the same network first (same calibration up to here, DE+LU
+# merged as in solve_week.py, same constraint hook and unit-commitment setting); the hook
+# add_market_positions() in data/custom_extra_functionality.py pins every zone's net export to it (soft).
+MARKET_ZONE_MERGE = {"LU": "DE"}  # DE and LU are one bidding zone
+
+
+def _zone_net_positions(n: pypsa.Network) -> pd.DataFrame:
+    """Net export of every zone (country; DE and LU as one zone "DE"), MW, from a solved network."""
+    z = n.buses.country.replace(MARKET_ZONE_MERGE)
+    out = {}
+    for comp in ("Line", "Link"):
+        df = n.static(comp)
+        z0, z1 = df.bus0.map(z), df.bus1.map(z)
+        cross = df.index[z0 != z1]
+        flows = n.dynamic(comp)["p0"].reindex(columns=cross).fillna(0)
+        for zone in sorted(set(z0[cross]) | set(z1[cross])):
+            o, i = cross[z0[cross] == zone], cross[z1[cross] == zone]
+            out[zone] = out.get(zone, 0) + flows[o].sum(axis=1) - flows[i].sum(axis=1)
+    return pd.DataFrame(out)
+
+
+def _linearized_uc(config: dict) -> bool:
+    """Same unit-commitment setting as the real solve (step 6c flag, wherever it is set; default off)."""
+    for section in (config.get("solving", {}).get("options", {}), config.get("backcast", {})):
+        if "linearized_unit_commitment" in section:
+            return bool(section["linearized_unit_commitment"])
+    return False
+
+
+def keep_market_positions(n: pypsa.Network, variant: str, config: dict) -> None:
+    """Grid variant only: solve the market version of this network and remember every zone's net position.
+
+    Must be called after every other change in calibrate(), so the pre-solve is the real market run.
+    """
+    if variant != "grid":
+        return
+    import importlib.util
+
+    from scripts.backcast.solve_week import drop_unused, merge_price_zone
+
+    m = n.copy()
+    drop_unused(m)
+    merge_price_zone(m, config["backcast"]["price_zone"])
+    hook = None
+    hook_path = config["solving"]["options"].get("custom_extra_functionality")
+    if hook_path:
+        spec = importlib.util.spec_from_file_location(Path(hook_path).stem, hook_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        hook = mod.custom_extra_functionality
+    solving = config["solving"]
+    kwargs = {"linearized_unit_commitment": True} if _linearized_uc(config) else {}
+    status, cond = m.optimize(
+        solver_name=solving["solver"]["name"],
+        solver_options=solving["solver_options"][solving["solver"]["options"]],
+        transmission_losses=solving["options"]["transmission_losses"],
+        extra_functionality=(lambda mm, sns: hook(mm, sns, None)) if hook else None,
+        **kwargs,
+    )
+    if status != "ok":
+        raise RuntimeError(f"market pre-solve for keep_market_positions failed: {status}, {cond}")
+    # plain attribute, read by the hook, not written to the .nc
+    n._market_zones = _zone_net_positions(m)
+    print(f"keep_market_positions: market pre-solve done (UC {bool(kwargs)}), DE net export mean "
+          f"{n._market_zones['DE'].mean():.0f} MW", flush=True)
+
+
+# Step 4.5b: German wind and solar carry the TSOs' calculatory price in the grid run (Redispatch 2.0).
+# The four TSOs publish one uniform price at which renewables enter the redispatch ranking, derived from
+# the BNetzA minimum factor (10 for renewables, decision of 30.11.2020, § 13j EnWG) and the average cost of
+# conventional redispatch. Period 01.10.2024-30.09.2025: 325.8 EUR/MWh (netztransparenz.de, Redispatch ->
+# Kalkulatorische Preise). Covers all weeks of the backcast up to 30 Sep 2025. Not fitted to the training weeks.
+RES_CALCULATORY_PRICE = 325.8  # EUR/MWh
+RES_CARRIERS = ["onwind", "offwind-ac", "offwind-dc", "offwind-float", "solar", "solar-hsat", "solar rooftop"]
+
+
+def redispatch_res_cost(n: pypsa.Network, variant: str) -> None:
+    """Grid variant only: curtailing German wind and solar costs the calculatory price (marginal cost minus it)."""
+    if variant != "grid":
+        return
+    gens = _german(n, RES_CARRIERS)
+    n.generators.loc[gens, "marginal_cost"] -= RES_CALCULATORY_PRICE
+    tv = n.generators_t.marginal_cost.columns.intersection(gens)
+    if len(tv):
+        n.generators_t.marginal_cost[tv] -= RES_CALCULATORY_PRICE
+    print(f"redispatch_res_cost: {len(gens)} German RES generators at -{RES_CALCULATORY_PRICE} EUR/MWh "
+          f"in the grid run", flush=True)
+
 
 def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     """
@@ -625,3 +716,8 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     waste_must_run(n)
     chp_gas_floor(n)
     # unit_commitment(n)  # step 6c, tested, not adopted (scores.md); if used: last, it reads the floors above
+
+    # Step 4.5: redispatch from the market schedule (grid variant only). Keep these two LAST:
+    # the market pre-solve must see the final network, and the RES cost must not enter it.
+    keep_market_positions(n, variant, config)
+    redispatch_res_cost(n, variant)
