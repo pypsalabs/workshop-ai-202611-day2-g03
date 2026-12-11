@@ -26,6 +26,11 @@ PROTO = ROOT / f"workshop/notes/grid/proto/{RUN}"
 WEEKS = {"2025-01-06": "6 to 12 January", "2025-06-23": "23 to 29 June"}
 MODES = [("border", "flow fixed per border", "#9e9e9e"), ("net", "DE-LU net position fixed", "#56B4E9"),
          ("zones", "every zone keeps its position", st.BLUE)]
+# usage: plot_wp45.py [run] [label of the reference] [mode ...]  (modes must be solved on the current results)
+REF_LABEL = sys.argv[2] if len(sys.argv) > 2 else "reference 4n"
+if len(sys.argv) > 3:
+    MODES = [(m, f"every zone keeps its position ({m})", st.BLUE) for m in sys.argv[3:]]
+OUT = "wp45.png" if len(sys.argv) <= 3 else f"wp45_{'_'.join(sys.argv[3:])}.png"
 CARR = ["onwind", "offwind-ac", "offwind-dc", "offwind-float", "solar", "solar-hsat"]  # as in config
 
 st.use()
@@ -38,7 +43,7 @@ for ax, (week, name) in zip(axes, WEEKS.items()):
     carr = CARR
     cm = curtailment(market, "DE", carr)
     series = {"observed": (pred.curtailment_observed.values, st.TEXT),
-              "reference 4n": (pred.curtailment_model.values, st.NEUTRAL)}
+              REF_LABEL: (pred.curtailment_model.values, st.NEUTRAL)}
     for mode, label, col in MODES:
         f = PROTO / mode / f"solved_grid_{week}.nc"
         if f.exists():
@@ -53,5 +58,5 @@ for ax, (week, name) in zip(axes, WEEKS.items()):
     ax.set_xticks(range(len(days)), [pd.Timestamp(d).strftime("%a %d") for d in days])
     ax.set_title(f"{name} 2025: TSO curtailment in Germany, GWh per day", loc="left")
     ax.legend(frameon=False, fontsize=7.5, loc="upper right", title="week total GWh", title_fontsize=7.5)
-fig.savefig(ROOT / "workshop/notes/grid/wp45.png", dpi=300)
-print("wrote workshop/notes/grid/wp45.png")
+fig.savefig(ROOT / f"workshop/notes/grid/{OUT}", dpi=300)
+print("wrote", OUT)

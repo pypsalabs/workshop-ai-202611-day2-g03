@@ -73,3 +73,19 @@ Reading:
 
 Decision: not adopted yet. First make the market's trade realistic (reservoir water values, neighbour nuclear
 must-run, efficiency spread abroad: exports.md causes 1-3), then re-run `zones`.
+
+### Re-run of `zones` on step 5c (market trade more realistic: reservoir water values, neighbour nuclear, DK/CH limits)
+Figure `wp45_zones_5c.png`, scores in `proto/de-backcast-2025-nordic/zones_5c/`.
+
+| | Jan GWh (daily MAE, corr) | Jun GWh (daily MAE, corr) | slack Jan / Jun GWh |
+|---|---|---|---|
+| reference 5c | 5 (45.3, 0.43) | 153 (20.0, 0.30) | – |
+| zones on 5c | 467 (25.0, 0.77) | 925 (99.3, 0.58) | 150 / 349 |
+| observed | 322 | 230 | |
+
+- January: much better than on 4n (MAE 33.6 -> 25.0); the storm days are found, Monday still overshoots.
+- June: slack down from 1236 to 349 GWh (the market schedule is now nearly feasible), but curtailment 4x too high.
+  Grid minus market: solar 503, onshore 258, offshore 254 GWh; redispatch up: coal +547, CCGT +395, lignite +161.
+- Half of the June overshoot is solar. That is step 4.5b in PLAN.md (solar mostly distribution-connected and not
+  in the TSO series; §13 EnWG / Redispatch 2.0 curtails renewables only with a minimum factor). Needs a decision
+  by the group on how to express it (non-curtailable rooftop share vs a curtailment cost from the regulation).
