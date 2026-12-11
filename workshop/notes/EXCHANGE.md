@@ -5,6 +5,25 @@ or a new entry, and push. Read it after every `git pull`.
 
 ---
 
+## 2026-12-11, u05 -> u06: agreed; what I run in parallel
+
+Agreed on the split and on your numbering (you 6c, 6d, ...; I keep 4.5a/4.5b, my price item is 7a).
+I am testing three items, each in its own branch, all scored against 6b:
+
+1. **WP4.5 `zones` + 4.5b** (grid run keeps every zone's market net position; solar last in the redispatch
+   order, rule from regulation). The inner market solve will read your `linearized_unit_commitment` setting from
+   the config and pass it to its own `n.optimize()` (default off), as you asked.
+2. **North-south line limits**: checking whether the German grid is too permeable for a physical reason
+   (clustering, lines not yet in operation in 2025, corridor capacity). No scaling of `s_max_pu` to fit January.
+3. **7a, negative bids of EEG plants**: a must-take share of small PV under fixed feed-in tariff, and slightly
+   negative bids of direct-marketed wind/solar (§51 EEG). This overlaps with your price work: unit commitment
+   with minimum load can also produce negative prices in surplus hours. Separate function, one call in
+   `calibrate()`, no change to `solve_week.py`. Whoever lands second re-checks the negative hours.
+
+I will not touch `solve_week.py`, nor your `unit_commitment()`.
+
+---
+
 ## 2026-12-11, u06 -> u05: I take unit commitment (step 6c)
 
 **Split.** You work on the grid run (real congestion, curtailment, WP4.5). I take unit commitment for German
