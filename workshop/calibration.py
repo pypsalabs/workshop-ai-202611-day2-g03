@@ -20,7 +20,7 @@ Sections (one helper per work package, see workshop/PLAN.md):
 - WP1 wind: offshore capacity to the real farm clusters, wind availability curves.
 - WP2 fuel and CO2 prices: monthly 2025 market prices instead of flat defaults.
 - WP3 Nordic hydro water value (only with config/config.nordic.yaml, where NO and SE are modelled),
-  and the same rule for the Alpine and French reservoirs (AT, CH, FR).
+  and the same rule for the Alpine and French reservoirs (AT, CH, FR); a weekly release budget for these.
 - WP-X neighbours: monthly nuclear availability and must-run in FR, BE, CH, CZ from 2024 output;
   trade limits on the non-Core borders DK and CH from the 2024 scheduled exchange.
 - WP3 price shape: German thermal availability and must-run floors from 2024 output; lignite at its
@@ -255,6 +255,49 @@ def _reservoir_water_value(n: pypsa.Network, config: dict, zones: dict, price_fi
           f"({window[0].date()}..{window[-1].date()})", flush=True)
 
 
+# Weekly release budget of the reservoirs that have a water value. With a water value alone, a half-full
+# store of 600-2700 h is an unlimited supply at that price, which flattens the price at the water value (June
+# evening ~70 EUR/MWh, observed 120-134). Real operators spread a year's inflow over the year, more in winter:
+# here, in proportion to demand. Budget of the window = annual inflow x the window's share of annual demand,
+# per country, split over the reservoirs by their inflow in the window. The store must end the window at
+# least at start + inflow - budget (release at most the budget; water below the water value may stay). Annual 2025 inflow and demand, TWh, from the model's own inputs
+# (workshop/notes/hydro/annual_totals.py): weather and load, not observed market outcomes.
+RESERVOIR_ANNUAL = {
+    "NO": (112.0, 137.0),
+    "SE": (56.0, 129.5),
+    "AT": (26.0, 59.2),
+    "CH": (23.7, 62.3),
+    "FR": (33.8, 434.7),
+}
+
+
+def reservoir_release_budget(n: pypsa.Network) -> None:
+    """Water-valued reservoirs end the window at least at start + inflow - budget (lower bound, in the hook)."""
+    su = n.storage_units
+    country = su.bus.map(n.buses.country)
+    hydro = su.index[(su.carrier == "hydro") & country.isin(list(RESERVOIR_ANNUAL)) & ~su.cyclic_state_of_charge]
+    if hydro.empty:
+        return
+    w = n.snapshot_weightings.generators
+    demand = n.loads_t.p_set.mul(w, axis=0).sum().groupby(n.loads.bus.map(n.buses.country)).sum() / 1e6
+    inflow = n.storage_units_t.inflow.reindex(columns=hydro).fillna(0).mul(w, axis=0).sum()
+    min_end = {}
+    report = {}
+    for c, (annual_inflow, annual_demand) in RESERVOIR_ANNUAL.items():
+        units = hydro[country[hydro] == c]
+        if units.empty or c not in demand:
+            continue
+        budget = annual_inflow * demand[c] / annual_demand * 1e6  # MWh in this window
+        share = inflow[units] / inflow[units].sum() if inflow[units].sum() > 0 else su.loc[units, "p_nom"] / su.loc[units, "p_nom"].sum()
+        cap = su.loc[units, "max_hours"] * su.loc[units, "p_nom"]
+        end = (su.loc[units, "state_of_charge_initial"] + inflow[units] - budget * share).clip(lower=0, upper=cap)
+        min_end.update(end.to_dict())
+        report[c] = (round(budget / 1e3), round(inflow[units].sum() / 1e3))
+    # lower bound on the last state of charge, added in data/custom_extra_functionality.py
+    n.meta = dict(n.meta or {}, reservoir_min_end_soc=min_end)
+    print(f"reservoir release budget, GWh (budget, inflow) in the window: {report}", flush=True)
+
+
 # ---------------------------------------------------------------------------------------------------
 # WP3 price shape. Derivation: workshop/notes/price/ (stats_2024.py, diagnostics in README.md)
 # ---------------------------------------------------------------------------------------------------
@@ -436,6 +479,7 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     # WP3 Nordic hydro water value (no effect without NO/SE in the model)
     nordic_water_value(n, config)
     alpine_water_value(n, config)
+    # reservoir_release_budget(n)  # step 5d, tested, not adopted (scores.md)
 
     # WP3 price shape
     thermal_availability(n)

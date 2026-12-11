@@ -70,6 +70,7 @@ def custom_extra_functionality(n, snapshots, snakemake):
 
     add_core_net_position_limit(n, snapshots)
     add_border_limits(n, m)
+    add_reservoir_min_end_soc(n, m, snapshots)
 
 
 # Core flow-based bidding zones that DE-LU trades with over AC lines; DK and CH are outside Core and keep
@@ -136,3 +137,15 @@ def add_border_limits(n, m):
         m.add_constraints(lhs <= exp, name=f"border-export-DE-{cc}")
         m.add_constraints(lhs >= -imp, name=f"border-import-DE-{cc}")
     print(f"Border trade limits on DE<->{sorted(limits)}", flush=True)
+
+
+def add_reservoir_min_end_soc(n, m, snapshots):
+    """WP3: reservoirs release at most their weekly budget (calibrate(): reservoir_release_budget)."""
+    target = n.meta.get("reservoir_min_end_soc", {}) if isinstance(n.meta, dict) else {}
+    if not target:
+        return
+    units = [u for u in target if u in n.storage_units.index]
+    soc = m.variables["StorageUnit-state_of_charge"].sel(snapshot=snapshots[-1], name=units)
+    lo = xr.DataArray([target[u] for u in units], coords={"name": units})
+    m.add_constraints(soc >= lo, name="reservoir-min-end-soc")
+    print(f"reservoir end-of-window lower bound on {len(units)} units", flush=True)

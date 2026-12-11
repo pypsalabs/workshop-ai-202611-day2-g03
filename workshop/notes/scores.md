@@ -17,6 +17,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 5a | 4n + Alpine and French reservoirs at a water value (`alpine_water_value()`), same rule as NO/SE | AT/CH/FR reservoirs (24 GW, 600-800 h) were cyclic at 0 EUR/MWh and released the week's inflow as free evening power; water value = mean zone price of the 28 days before (AT/CH/FR, data up to 12 Sep 2025) | 24.2 (+13.3) | 45.3 (5 / 322) | 25.4 (−12.9) | 29.8 (430 / 230) |
 | 5b | 5a + neighbour nuclear: monthly availability (2024 P99 output) and must-run (2024 P5) for FR, BE, CH, CZ (`neighbour_nuclear()`) | as built FR nuclear was 47 GW all year and could fall to 0: in June 6 GW above any June-2024 hour, backing off at noon to absorb German solar; same rule as the German thermal fleet (3a) | 22.5 (+10.6) | 45.3 (5 / 322) | 24.9 (−14.5) | 18.3 (345 / 230) |
 | 5c | 5b + trade limits on the non-Core borders DK and CH, both variants (`border_trade_limits()`, `add_border_limits()`) | the model's DE-DK (5.6 GW) and DE-CH (14 GW) lines are physical ratings; the market may trade only the offered capacity, 2024 P99 of the scheduled exchange: DK ±3.4, CH export 1.4 / import 4.0 GW | 23.0 (+11.3) | 45.3 (5 / 322) | 20.6 (−13.0) | 20.0 (153 / 230) |
+| 5d | *tested, not adopted:* 5c + weekly release budget of the water-valued reservoirs (`reservoir_release_budget()`, call commented out) | release at most annual inflow x the window's share of annual demand; a flat water value with a half-full store is an unlimited supply at that price | 27.0 (+16.6) | 45.6 (3 / 322) | 16.6 (−4.2) | 19.9 (146 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -71,3 +72,12 @@ unchanged: Germany still imports Nordic/Danish power at the water value (~61) an
 
 Sanity week 2025-03-10 on step 5c (no observed data): price 18-107 EUR/MWh, mean 98, no load shedding (step 3a had
 70 MWh), grid curtailment 38 GWh, no negative hours. Price is flat: half of the hours between 100 and 106 EUR/MWh.
+
+Notes on step 5d (2026-12-11, not adopted): figure workshop/notes/steps/5d-reservoir-budget/price_by_hour.png. The
+budget lifts the price level but not its shape: June gets closer in the evening (and at night), January rises in
+every hour, including the nights that are already 30 EUR/MWh too high. In January the Norwegian budget binds
+(release 3.3 TWh in 9 days vs inflow 2.4 TWh) and the NO price goes to 107 against a water value of 61, so
+demand-proportional release is too tight for Norway in winter. A first version fixed the end state (equality) and
+so spilled the Alpine inflow in January; now a lower bound (data/custom_extra_functionality.py,
+add_reservoir_min_end_soc), same scores. Price MAE −4 in June, +4 in January: fails the "both weeks" rule.
+The real gap in both weeks is the day-night spread (January nights 58-71 observed vs 91-102 model).
