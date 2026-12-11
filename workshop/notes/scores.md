@@ -98,3 +98,4 @@ any curve January gets even better (14.3 / 19.8), but June curtailment worse and
 reason (wakes, 0.48 -> 0.32 capacity factor), so it stays. Caveat: the re-test was planned after WP4; WP4.5 is
 not in yet. Choosing among four ablations on two weeks carries some selection risk; the physical argument
 (measured output lacks DSO curtailment) is why the onshore removal is kept, not the score alone.
+Sanity week 2025-03-10 on step 5f: price 20-107 EUR/MWh (mean 98), no load shedding, grid curtailment 34 GWh.
