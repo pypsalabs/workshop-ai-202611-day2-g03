@@ -50,7 +50,7 @@ Each package has a reason that holds for the whole year. For each one: apply it,
 - Monthly 2025 prices in nominal EUR, per hour by its month, all countries: TTF, South African coal and Brent (World Bank, in `data/`), ECB USD/EUR, EUA monthly mean of the primary auctions. Not `dynamic_fuel_price`: it deflates to EUR 2020 and smooths over a centred 6-month window, which would pull October–December into September.
 - June price bias goes to about 0 (−1.5 → +0.1). January is now 19 EUR/MWh too high (bias +7.4 → +19.1). Gas really was that expensive in January (48 EUR/MWh_th), so the gap points to missing cheap supply in the model: imports, lignite availability (flat at about 10 GW in the model), lignite costlier than coal (114 vs 108 EUR/MWh), plant efficiencies. That is WP3, not a reason to change the fuel prices.
 
-**Reference model since 2026-12-11: the Nordic variant** (WP1 + WP2 + NO/SE with water value; `workshop/notes/nordic/README.md`, scores step 3n). Every run, and the hand-in, now uses both config files:
+**Reference model since 2026-12-11: the Nordic variant with WP3 3a-3c (step 4n)** (WP1 + WP2 + NO/SE with water value + WP3 3a-3c; `workshop/notes/nordic/README.md`, scores step 4n). Adopted with the user on 2026-12-11 although the June price got worse (MAE 26.8, bias −15): the parts each have a reason for any week, and the June evening gap (NO/SE setting the price at a flat water value) is an open WP3 question, not a reason to drop them. Every run, and the hand-in, now uses both config files:
 
     pixi run snakemake backcast_all -c2 --configfile config/config.backcast.yaml config/config.nordic.yaml
     pixi run snakemake backcast_test -c2 --configfile config/config.backcast.yaml config/config.nordic.yaml   # at the end

@@ -46,4 +46,5 @@ Notes on step 4n (merge of 3n and 3a-3c): no load shedding. January price better
 than 3n: evenings 62 model vs 89 observed EUR/MWh (midday 22 vs 12). In the June evening NO/SE export about
 5 GW (max 7.6) at their water value (NO 56, SE 46 EUR/MWh) and set the German price, where gas did before;
 with cheaper lignite and the must-run floors less gas is needed. The effects do not add up; open question
-whether a flat water value (mean price of the 28 days before) is too low for peak hours. Not yet adopted.
+whether a flat water value (mean price of the 28 days before) is too low for peak hours. Adopted as the reference
+model on 2026-12-11.
