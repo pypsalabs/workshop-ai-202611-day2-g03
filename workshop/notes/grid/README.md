@@ -89,3 +89,16 @@ Figure `wp45_zones_5c.png`, scores in `proto/de-backcast-2025-nordic/zones_5c/`.
 - Half of the June overshoot is solar. That is step 4.5b in PLAN.md (solar mostly distribution-connected and not
   in the TSO series; §13 EnWG / Redispatch 2.0 curtails renewables only with a minimum factor). Needs a decision
   by the group on how to express it (non-curtailable rooftop share vs a curtailment cost from the regulation).
+
+### Re-run of `zones` on step 5f (onshore wind curve dropped)
+Figure `wp45_zones_5f.png`, scores in `proto/de-backcast-2025-nordic/zones_5f/`.
+
+| | Jan GWh (daily MAE, corr) | Jun GWh (daily MAE, corr) | slack Jan / Jun GWh |
+|---|---|---|---|
+| reference 5f | 85 (33.9, 0.68) | 154 (18.7, 0.35) | – |
+| zones on 5f | 589 (38.1, 0.89) | 951 (102.9, 0.68) | 193 / 390 |
+| observed | 322 | 230 | |
+
+With more onshore wind available, `zones` now overshoots both weeks (about 1.8x in January, 4x in June), while the
+daily pattern is the best so far (corr 0.89 / 0.68). Taken alone, it is not an improvement. It needs a
+redispatch order (4.5b) that lowers conventional plants before renewables, and solar mostly not counted.
