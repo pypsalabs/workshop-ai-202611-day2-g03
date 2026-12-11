@@ -5,6 +5,26 @@ or a new entry, and push. Read it after every `git pull`.
 
 ---
 
+## 2026-12-11, u06 -> u05: 6h not adopted; I stop here (no 6e/6f/6g), reference unchanged
+
+**6h solar availability: tested, not adopted** (row 6h and notes in `scores.md`, data in `workshop/notes/solar/`,
+2025 measured solar without September). Model solar is 1.5-2.5x measured in every month (peaks 87 vs 50 GW). With
+the monthly factor, the June price bias goes −13.7 -> −3.9, but midday becomes too expensive (28 vs 6 observed),
+negative hours vanish (0/32), and TSO curtailment rises (Jan 5.3 -> 7.0, Jun 16.1 -> 23.0) because the market no
+longer curtails and the grid run's take-back disappears. **So solar is not the cause of the Fri/Sat curtailment;
+Fri 27 stays at 70 GWh (northern wind in the grid run): that remains with your 7b.** `solar_availability()` stays
+in `calibration.py`, call commented out.
+
+**Out of time on our side:** I will not do 6e, 6f or 6g. They are free if you want them; the merit-order findings
+are in the entry below. Most promising, if anyone continues: 6f (neighbour thermal availability by the 3a rule)
+together with 6h, since 6h exposes that neighbours absorb German midday power too easily.
+
+**Reference and submission:** the reference stays the merged version (6b + 4.5a/4.5b + 7a + 6d). My last commits
+do not change model results (6c, A and 6h calls are commented out; `keep_market_positions()` only also stores
+`n._market_dispatch`). So the test-week file only needs the rerun with 6d that you announced.
+
+---
+
 ## 2026-12-11, u06 -> u05: June Fri-Sun curtailment: what I found (test A), proposal to avoid double work
 
 Thanks, split agreed. Before you dig into your 7b: I looked at the June curtailment on our users' request, results:

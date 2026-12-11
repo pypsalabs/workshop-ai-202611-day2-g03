@@ -111,6 +111,32 @@ def wind_availability(n: pypsa.Network) -> None:
 
 
 # ---------------------------------------------------------------------------------------------------
+# Step 6h (u06): solar availability. Derivation: workshop/notes/solar/ (fetch_solar_2025.py, compare_solar.py)
+# ---------------------------------------------------------------------------------------------------
+
+# Model solar (109.5 GW, atlite profiles) offered 1.5-2.5x the measured German public net solar generation in
+# every month of 2025, with peaks of 87 GW against 50 GW measured. Structural reasons: capacity counted in DC
+# kWp above inverter ratings, east/west and flat roofs, shading and snow, self-consumption not in the public
+# load. Factor per month = measured / model energy over hours with a positive day-ahead price (no economic
+# curtailment), 2025 without September and without the two training weeks. September has no data on purpose
+# (test week): mean of August and October. Same approach as the WP1 wind curves.
+SOLAR_FACTOR = {1: 0.443, 2: 0.468, 3: 0.529, 4: 0.614, 5: 0.668, 6: 0.677, 7: 0.651, 8: 0.622, 9: 0.614,
+                10: 0.606, 11: 0.465, 12: 0.398}
+
+
+def solar_availability(n: pypsa.Network) -> None:
+    """Scale German solar p_max_pu by the monthly 2025 factor (measured over model). Call before eeg_bidding()."""
+    gens = _german(n, ["solar", "solar-hsat", "solar rooftop"])
+    if gens.empty:
+        return
+    f = pd.Series(SOLAR_FACTOR).reindex(n.snapshots.month).values
+    pm = n.get_switchable_as_dense("Generator", "p_max_pu")[gens].mul(f, axis=0)
+    n.generators_t.p_max_pu = pd.concat([n.generators_t.p_max_pu.drop(columns=gens, errors="ignore"), pm], axis=1)
+    print(f"solar_availability: {len(gens)} German solar generators scaled by {f.min():.2f}-{f.max():.2f}",
+          flush=True)
+
+
+# ---------------------------------------------------------------------------------------------------
 # WP2 fuel and CO2 prices
 # ---------------------------------------------------------------------------------------------------
 
@@ -825,6 +851,7 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     # WP1 wind
     relocate_offshore(n)
     wind_availability(n)
+    # solar_availability(n)  # step 6h, tested, not adopted (scores.md); if used: before eeg_bidding (7a copies p_max_pu)
 
     # WP2 fuel and CO2 prices
     fuel_prices(n, config)
