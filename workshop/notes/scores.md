@@ -22,6 +22,8 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 5f-a | *WP1 re-test:* 5c without both wind curves (relocation kept) | agreed re-test (PLAN.md WP1) | 14.3 (+0.2) | 19.8 (224 / 322) | 20.8 (−14.7) | 22.4 (250 / 230) |
 | 5f-b | *WP1 re-test:* 5c, onshore curve kept, offshore curve off | | 21.7 (+9.6) | 33.9 (85 / 322) | 21.5 (−15.1) | 23.6 (236 / 230) |
 | 5f | **5c without the onshore curve** (offshore curve and relocation kept) | onshore curve worse in both weeks (agreed rule); fitted on measured output, which lacks DSO curtailment and negative-price reductions in strong wind, so it removed the peaks the model must curtail | 17.1 (+4.5) | 33.9 (85 / 322) | 19.6 (−12.5) | 18.7 (154 / 230) |
+| 6a | 5f + German waste incineration as must-run (`waste_must_run()`): cap 1.16 GW, monthly floor 0.52-1.03 GW from 2024 | waste plants burn what is delivered regardless of price (2024 flat at 1.04 GW); as built 3.1 GW at 114 EUR/MWh, June 0.1 GW; same rule as 3a | 16.8 (+4.3) | 33.3 (89 / 322) | 20.0 (−13.4) | 18.9 (158 / 230) |
+| 6b | 6a + German gas CHP floor by daily temperature instead of a flat monthly P5 (`chp_gas_floor()`): 1.16 + 0.193 x HDD GW | heat-led CHP follows heat demand; 2024 daily minimum of gas output vs HDD, 10th-percentile quantile regression, temperature from the model's weather (workshop/notes/chp/) | 17.1 (+4.3) | 33.7 (86 / 322) | 20.0 (−13.3) | 18.9 (159 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -99,3 +101,13 @@ reason (wakes, 0.48 -> 0.32 capacity factor), so it stays. Caveat: the re-test w
 not in yet. Choosing among four ablations on two weeks carries some selection risk; the physical argument
 (measured output lacks DSO curtailment) is why the onshore removal is kept, not the score alone.
 Sanity week 2025-03-10 on step 5f: price 20-107 EUR/MWh (mean 98), no load shedding, grid curtailment 34 GWh.
+
+Notes on step 6a (2026-12-11, u06): effect within run-to-run noise (a re-run of 5f alone gave Jun curtailment
+19.0 instead of 18.7). Waste now 0.8 / 0.7 GW (measured 1.1 / 0.9): at 114 EUR/MWh it sits at its floor. Its
+real short-run cost is about 0 (gate fees), not changed here. Kept as a structural fix, not for the score.
+
+Notes on step 6b (2026-12-11, u06): rule fixed before the run (workshop/notes/chp/README.md). January floor
+2.5-4.2 GW instead of a flat 3.2, June unchanged at 1.2 GW; scores unchanged within noise. The gap in gas
+(January 3.3 vs 8.0 GW measured) lies above the floor, so the floor is not the lever. Kept as structural
+(it matters in a cold week; for mid-September it gives 1.2 GW vs 1.5 GW from 3a). Steps 6a and 6b together:
+Jan price 17.1 -> 17.1, Jun 19.6 -> 20.0; curtailment 33.9 -> 33.7 and 18.7 -> 18.9.

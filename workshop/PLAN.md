@@ -58,6 +58,8 @@ Each package has a reason that holds for the whole year. For each one: apply it,
 
 Results are in `results/de-backcast-2025-nordic/`. The old reference `de-backcast-2025` stays for comparison. `-c2` because the Nordic build needs more memory.
 
+**Update 2026-12-11 (u06): reference = step 6b** = 5f + 6a waste incineration as must-run + 6b gas CHP floor by daily temperature (`waste_must_run()`, `chp_gas_floor()`, derivation in `workshop/notes/chp/README.md`). Scores unchanged within noise (Jan 17.1 / 33.7, Jun 20.0 / 18.9); adopted for their reasons, not the score. The January gas gap (3.3 vs 8.0 GW) lies above the floor: next candidates are unit commitment (6c) or a CHP heat credit.
+
 **State 2026-12-11, 11:50: reference = step 5f** (4n + 5a Alpine/French reservoir water value + 5b neighbour
 nuclear availability and must-run from 2024 + 5c DK/CH border trade limits + 5f onshore wind curve dropped).
 Scores in `workshop/notes/scores.md`: Jan price MAE 17.1 (bias +4.5), curtailment MAE 33.9 (85 / 322 GWh); Jun

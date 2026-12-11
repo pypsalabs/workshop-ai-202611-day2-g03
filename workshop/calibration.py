@@ -458,6 +458,65 @@ def border_trade_limits(n: pypsa.Network) -> None:
     n.meta = dict(n.meta or {}, border_limits={cc: list(v) for cc, v in BORDER_LIMITS_DE.items()})
 
 
+# ---------------------------------------------------------------------------------------------------
+# Step 6a: German waste incineration. Data: workshop/notes/price/actual_de_2024.csv ("Waste"), 2024 only.
+# ---------------------------------------------------------------------------------------------------
+
+# Waste plants burn what is delivered (gate fees pay for the fuel), so they run regardless of the power
+# price: 2024 output was flat at 1.04 GW (P5 0.73, P99 1.30). As built the model has 3.1 GW at about
+# 114 EUR/MWh, so in June it ran at 0.1 GW and in a January peak at 2.2 GW. Same rule as the German thermal
+# fleet (thermal_availability, 3a): cap = most delivered in the 50 hours of highest residual load of 2024,
+# floor = 5th percentile of 2024 output in that month. In GW, spread pro rata over p_nom (as neighbour_nuclear),
+# because the installed waste capacity is not in the Energy-Charts data.
+WASTE_MAX_GW = 1.16
+WASTE_MIN_GW = {1: 0.52, 2: 0.99, 3: 0.79, 4: 0.54, 5: 0.85, 6: 0.66, 7: 1.03, 8: 0.78, 9: 0.96, 10: 0.90,
+                11: 0.75, 12: 0.74}
+
+
+def waste_must_run(n: pypsa.Network) -> None:
+    """Cap German waste output at its 2024 market availability and add the monthly 2024 must-run floor."""
+    gens = _german(n, ["waste"])
+    if gens.empty:
+        return
+    cap = n.generators.loc[gens, "p_nom"].sum()
+    up = pd.Series(min(WASTE_MAX_GW * 1e3 / cap, 1.0), index=n.snapshots)
+    down = (pd.Series(WASTE_MIN_GW).reindex(n.snapshots.month).set_axis(n.snapshots) * 1e3 / cap).clip(upper=up)
+    for attr, s in (("p_max_pu", up), ("p_min_pu", down)):
+        new = pd.DataFrame({gen: s for gen in gens})
+        df = n.generators_t[attr]
+        n.generators_t[attr] = pd.concat([df.drop(columns=new.columns, errors="ignore"), new], axis=1)
+
+
+# Step 6b: gas CHP floor by temperature. Derivation: workshop/notes/chp/ (README.md).
+# Most German gas output in winter is heat-led CHP (district heating, industry). The flat monthly floor of 3a
+# (5th percentile per month) fits the mildest day of a month, not a cold week. In 2024 the daily minimum of gas
+# output rose with heating degree days; the floor is the 10th-percentile quantile regression of the daily
+# minimum on HDD = max(0, 15 degC - daily mean temperature), temperature population-weighted over 14 cities
+# (ERA5). Above 15 degC it equals the summer floor of 3a (about 1.2 GW). The temperature of the week comes from
+# the model's own weather (data/backcast/temperature_de_2025.csv, from the cutout).
+CHP_FLOOR_GW = {"base": 1.164, "per_hdd": 0.193, "t_base": 15.0}
+TEMPERATURE_DE = Path(__file__).parents[1] / "data/backcast/temperature_de_2025.csv"
+
+
+def chp_gas_floor(n: pypsa.Network) -> None:
+    """Replace the monthly gas must-run floor of German CCGT by one that follows the daily temperature."""
+    gens = _german(n, ["CCGT"])
+    if gens.empty:
+        return
+    t = pd.read_csv(TEMPERATURE_DE, index_col=0, parse_dates=True).t_de
+    days = n.snapshots.normalize()
+    if not days.isin(t.index).all():
+        raise ValueError(f"no temperature for {sorted(set(days.difference(t.index)))[:3]}")
+    hdd = (CHP_FLOOR_GW["t_base"] - t.reindex(days).values).clip(min=0)
+    floor_mw = (CHP_FLOOR_GW["base"] + CHP_FLOOR_GW["per_hdd"] * hdd) * 1e3
+    pu = pd.Series(floor_mw / n.generators.loc[gens, "p_nom"].sum(), index=n.snapshots)
+    pmax = n.get_switchable_as_dense("Generator", "p_max_pu")[gens]
+    new = pd.DataFrame({gen: pu for gen in gens}).clip(upper=pmax)
+    df = n.generators_t.p_min_pu
+    n.generators_t.p_min_pu = pd.concat([df.drop(columns=new.columns, errors="ignore"), new], axis=1)
+    print(f"Gas CHP floor in DE: {floor_mw.min() / 1e3:.1f}-{floor_mw.max() / 1e3:.1f} GW", flush=True)
+
+
 def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     """
     Adjust the network before it is solved.
@@ -492,3 +551,7 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     # WP-X neighbours
     neighbour_nuclear(n)
     border_trade_limits(n)
+
+    # Step 6: German thermal must-run
+    waste_must_run(n)
+    chp_gas_floor(n)
