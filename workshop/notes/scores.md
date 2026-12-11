@@ -16,6 +16,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 4n | Nordic reference (3n) + WP3 3a-3c, merged (run de-backcast-2025-nordic) | one shared model: u05's WP3 on top of the Nordic variant | 24.3 (+12.4) | 45.4 (4 / 322) | 26.8 (−15.0) | 28.3 (514 − 92 market = 422 / 230) |
 | 5a | 4n + Alpine and French reservoirs at a water value (`alpine_water_value()`), same rule as NO/SE | AT/CH/FR reservoirs (24 GW, 600-800 h) were cyclic at 0 EUR/MWh and released the week's inflow as free evening power; water value = mean zone price of the 28 days before (AT/CH/FR, data up to 12 Sep 2025) | 24.2 (+13.3) | 45.3 (5 / 322) | 25.4 (−12.9) | 29.8 (430 / 230) |
 | 5b | 5a + neighbour nuclear: monthly availability (2024 P99 output) and must-run (2024 P5) for FR, BE, CH, CZ (`neighbour_nuclear()`) | as built FR nuclear was 47 GW all year and could fall to 0: in June 6 GW above any June-2024 hour, backing off at noon to absorb German solar; same rule as the German thermal fleet (3a) | 22.5 (+10.6) | 45.3 (5 / 322) | 24.9 (−14.5) | 18.3 (345 / 230) |
+| 5c | 5b + trade limits on the non-Core borders DK and CH, both variants (`border_trade_limits()`, `add_border_limits()`) | the model's DE-DK (5.6 GW) and DE-CH (14 GW) lines are physical ratings; the market may trade only the offered capacity, 2024 P99 of the scheduled exchange: DK ±3.4, CH export 1.4 / import 4.0 GW | 23.0 (+11.3) | 45.3 (5 / 322) | 20.6 (−13.0) | 20.0 (153 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -61,3 +62,9 @@ export still swings from +21 GW at 14:00 to −12 GW at 22:00 (measured about +9
 (~37 GW between noon and evening in FR, AT, CH, PL, BE, LU, CZ) and reservoirs at a flat water value. Open: a
 reservoir at a flat water value with a half-full 600 h store is an unlimited supply at that price, which caps
 the evening price near 70 EUR/MWh (observed 120-134). A weekly release budget would be more faithful.
+
+Notes on step 5c (2026-12-11, adopted): June net export range −20..+32 -> −16..+22 GW (measured −13..+15). The
+market run now curtails 404 GWh in June by itself (was 192), so grid-caused curtailment drops to 153 GWh.
+January slightly worse (price MAE +0.5). The January storm days (6-7 Jan, observed 10-30 EUR/MWh, model 63-90) are
+unchanged: Germany still imports Nordic/Danish power at the water value (~61) and passes it on to AT, CZ, PL
+(85-107 EUR/MWh), so the German price sits at the import price instead of collapsing in the wind surplus.

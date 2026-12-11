@@ -21,7 +21,8 @@ Sections (one helper per work package, see workshop/PLAN.md):
 - WP2 fuel and CO2 prices: monthly 2025 market prices instead of flat defaults.
 - WP3 Nordic hydro water value (only with config/config.nordic.yaml, where NO and SE are modelled),
   and the same rule for the Alpine and French reservoirs (AT, CH, FR).
-- WP-X neighbours: monthly nuclear availability and must-run in FR, BE, CH, CZ from 2024 output.
+- WP-X neighbours: monthly nuclear availability and must-run in FR, BE, CH, CZ from 2024 output;
+  trade limits on the non-Core borders DK and CH from the 2024 scheduled exchange.
 - WP3 price shape: German thermal availability and must-run floors from 2024 output; lignite at its
   short-run fuel cost; DE-LU net position within the Core flow-based domain published before the auction.
 """
@@ -398,6 +399,19 @@ def neighbour_nuclear(n: pypsa.Network) -> None:
         n.generators_t[attr] = pd.concat([df.drop(columns=new.columns, errors="ignore"), new], axis=1)
 
 
+# Trade limits of the German borders outside Core, MW (export from DE-LU, import into DE-LU): 99th percentile
+# of the 2024 hourly scheduled commercial exchange (Energy-Charts /cbet, workshop/notes/neighbours/
+# cbet_de_2024.csv; values from the exchange agent). The model's border lines carry their physical rating
+# (DE-DK 5.6 GW, DE-CH 14 GW), far above what the market may trade. The Core borders are limited by the JAO
+# net position instead (core_net_position_limits). Both variants: redispatch keeps the scheduled exchange.
+BORDER_LIMITS_DE = {"DK": (3420, 3400), "CH": (1400, 4000)}
+
+
+def border_trade_limits(n: pypsa.Network) -> None:
+    """Hand the DK and CH border limits to add_border_limits() in data/custom_extra_functionality.py."""
+    n.meta = dict(n.meta or {}, border_limits={cc: list(v) for cc, v in BORDER_LIMITS_DE.items()})
+
+
 def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     """
     Adjust the network before it is solved.
@@ -430,3 +444,4 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
 
     # WP-X neighbours
     neighbour_nuclear(n)
+    border_trade_limits(n)

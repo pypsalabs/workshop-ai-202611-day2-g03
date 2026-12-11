@@ -69,6 +69,7 @@ def custom_extra_functionality(n, snapshots, snakemake):
     # Your own constraints go here, e.g. m.add_constraints(...).
 
     add_core_net_position_limit(n, snapshots)
+    add_border_limits(n, m)
 
 
 # Core flow-based bidding zones that DE-LU trades with over AC lines; DK and CH are outside Core and keep
@@ -103,3 +104,35 @@ def add_core_net_position_limit(n, snapshots):
     m.add_constraints(export >= lo, name="core-net-position-min")
     print(f"Core net position of DE-LU limited to [{lim.min_de.mean():.0f}, {lim.max_de.mean():.0f}] MW on "
           f"average over {len(out) + len(inn)} lines", flush=True)
+
+
+def add_border_limits(n, m):
+    """WP-X: limit DE-LU's net exchange with single non-Core neighbours (limits set in calibrate(), MW).
+
+    Sum over all lines and links between a DE/LU bus and a bus of the neighbour, positive = export.
+    Written after the exchange agent's version (worktree agent/exchange).
+    """
+    limits = n.meta.get("border_limits", {}) if isinstance(n.meta, dict) else {}
+    if not limits:
+        return
+    country = n.buses.country
+    for cc, (exp, imp) in limits.items():
+        terms = []
+        for c, var in (("Line", "Line-s"), ("Link", "Link-p")):
+            st = n.static(c)
+            if st.empty or var not in m.variables:
+                continue
+            c0, c1 = st.bus0.map(country), st.bus1.map(country)
+            out = st.index[c0.isin(DE_LU) & (c1 == cc)]
+            inn = st.index[(c0 == cc) & c1.isin(DE_LU)]
+            v = m.variables[var]
+            if len(out):
+                terms.append(v.sel(name=list(out)).sum("name"))
+            if len(inn):
+                terms.append(-1 * v.sel(name=list(inn)).sum("name"))
+        if not terms:
+            continue
+        lhs = sum(terms[1:], terms[0])
+        m.add_constraints(lhs <= exp, name=f"border-export-DE-{cc}")
+        m.add_constraints(lhs >= -imp, name=f"border-import-DE-{cc}")
+    print(f"Border trade limits on DE<->{sorted(limits)}", flush=True)
