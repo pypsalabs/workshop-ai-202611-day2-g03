@@ -116,11 +116,31 @@ style: |
 
 ---
 
+# Jagd auf die Preisspitzen: drei Agenten, ein Täter
+
+![h:380 center](peaks_7c.png)
+
+- Deutsche Gaskraftwerke (7b): kommen in der Spitze gar nicht dran – der Preis wird importiert
+- Speicher (7c): Schluchsee hatte 100 statt 10 GWh – korrigiert, Spitze bleibt trotzdem flach
+- Grenzen (7d): greifen nicht; Täter ist das zu billige Ausland (Wasserwerte, Nachbar-Kraftwerke)
+
+---
+
+# Die Abgabe: September, made by model
+
+![h:400 center](../test_week/test_week_prediction.png)
+
+- Drei Zeitreihen im Git (`workshop/submission/`): Januar, Juni, September – frisch gerechnet 14:22 UTC
+- September: Ø 53,2 EUR/MWh, TSO-Abregelung 315 GWh – Note gibt es von den Organisatoren
+- Beobachtete Septemberdaten: nie angefasst (Ehrenwort, und im Board dokumentiert)
+
+---
+
 # Offene Punkte
 
 ![h:360 center](../grid/wp45_overview_curtailment_hourly.png)
 
 - Juni 26.–28.: Modell regelt zu viel ab; Juni-Abende zu billig
-- Preisspitzen zu niedrig: Modell-Deckel ~116 (Jan) bzw. ~98 EUR/MWh (Jun), beobachtet 165 bzw. 247 – in Arbeit
+- Preisspitzen zu niedrig (~116 / ~98 statt 165 / 247 EUR/MWh): Hebel sind Wasserwerte und Nachbar-Kraftwerke (6e/6f)
 - Negative Preise zu flach; Nachbarn bieten ihre Erneuerbaren noch bei 0
-- Erledigt: REMIT-Nichtverfügbarkeit (6d) ist drin, Abgabe für die Testwoche steht; nächster Schritt: Wasserwert als Kurve (6e)
+- Erledigt: 6d drin, alle drei Wochen abgegeben; 7b/7c physikalisch richtig, aber (noch) nicht übernommen
