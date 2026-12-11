@@ -33,6 +33,15 @@ Each package has a reason that holds for the whole year. For each one: apply it,
 - This is fast (seconds per solve). The alternative is to change turbines or set `smooth: true` in the `renewable:` config, which takes about 15 min of rebuild per change with `-c2`. Only try that if the curve approach proves insufficient.
 - **Expected effect:** lower January price error on windy days, less curtailment overall.
 
+**Status of WP1 (decided 2026-12-11): kept.** Code in `calibrate()` (commit 6e61da6), derivation in `workshop/notes/wind/`, scores in `workshop/notes/scores.md`.
+- Price: correlation is better in January (0.83 → 0.91), but MAE is worse (22.2 → 25.6), also with the bias removed.
+- Curtailment: almost none left in January (36 vs 322 GWh). The June pattern follows solar (daily correlation 0.71 → 0.34).
+- Why we keep it: the baseline matched January curtailment because too much wind met a too-permissive grid. Errors that cancel like this need not cancel in the test week. The remaining errors have their own causes: the price level (WP2), price formation in surplus hours such as 6 January (WP3), and the grid (WP4).
+- Offshore relocation: final.
+- Onshore curve: kept.
+- **Offshore curve: provisional.** It caps storm hours at about 0.63, an artefact of the model's profile plateau.
+- **Re-test rule, agreed in advance:** after WP2–WP4, run once with and once without the WP1 parts. Keep the physical version unless it is clearly worse in *both* weeks. If the offshore curve is the problem, fix the profile instead (another turbine, about 15 min rebuild) rather than drop it.
+
 ### WP2. Fuel and CO2 prices (price level)
 - Use actual 2025 prices. Monthly gas prices (TTF, about 36–40 EUR/MWh_th rather than 42.9), coal (API2), and the monthly EUA price rather than a flat 74.
 - Either use monthly values in `calibrate()` keyed on the week's month (they are known before the auction, so allowed), or set `conventional: dynamic_fuel_price: true` (about 3 min).
