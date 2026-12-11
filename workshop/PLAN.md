@@ -58,6 +58,25 @@ Each package has a reason that holds for the whole year. For each one: apply it,
 
 Results are in `results/de-backcast-2025-nordic/`. The old reference `de-backcast-2025` stays for comparison. `-c2` because the Nordic build needs more memory.
 
+**State 2026-12-11, 12:00: reference = step 5c** (4n + 5a Alpine/French reservoir water value + 5b neighbour
+nuclear availability and must-run from 2024 + 5c DK/CH border trade limits). Scores in `workshop/notes/scores.md`:
+Jan price MAE 23.0 (bias +11.3), curtailment MAE 45.3 (5 / 322 GWh); Jun price MAE 20.6 (bias −13.0), curtailment
+MAE 20.0 (153 / 230 GWh). Status plot `workshop/notes/status.png`.
+
+Open, in order of expected effect:
+1. **WP4.5a `zones`** (grid run keeps every zone's market net position) fixes January curtailment (MAE 45 -> 25,
+   corr 0.77) but June is 4x too high, half of it solar -> needs **4.5b** first (group decision how: non-curtailable
+   distribution-connected solar share, or a curtailment cost derived from the Redispatch 2.0 minimum factor).
+   Prototype `workshop/notes/grid/wp45.py`, results in `workshop/notes/grid/README.md`.
+2. **Flat price** (June evening ~70 vs 120-134 observed, March half the hours at 100-106): reservoirs at a flat water
+   value with a half-full 600 h store are an unlimited supply at that price, plus ~37 GW of neighbour pumped storage.
+   Candidate: a weekly release budget for reservoirs (2024 same-week drawdown) instead of a free stock.
+3. **January storm days** (6-7 Jan, observed 10-30, model 63-90): Germany imports Nordic/Danish power at the water
+   value and passes it to AT/CZ/PL. Linked to 2. and to the Core domain only limiting the net position.
+4. **Negative prices** (0 vs 32 hours in June): the market run now sheds 404 GWh in June itself, so the price sits at
+   0; negative values need negative bids of EEG direct-marketed plants.
+5. WP1 re-test (with / without the wind curves), then the test week run and hand-in.
+
 ### WP3. Price shape: peaks and negative prices
 - **Negative prices:** renewables under the market premium (EEG) bid below zero. Plausible fixes are a negative marginal cost for subsidised wind and solar, and must-run or minimum output for CHP, biomass and lignite (`p_min_pu`). These are what make the price go negative in surplus hours.
 - **Evening peaks:** thermal plants are 100% available with no start-up costs. Ideas:

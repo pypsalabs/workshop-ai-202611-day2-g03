@@ -68,3 +68,6 @@ market run now curtails 404 GWh in June by itself (was 192), so grid-caused curt
 January slightly worse (price MAE +0.5). The January storm days (6-7 Jan, observed 10-30 EUR/MWh, model 63-90) are
 unchanged: Germany still imports Nordic/Danish power at the water value (~61) and passes it on to AT, CZ, PL
 (85-107 EUR/MWh), so the German price sits at the import price instead of collapsing in the wind surplus.
+
+Sanity week 2025-03-10 on step 5c (no observed data): price 18-107 EUR/MWh, mean 98, no load shedding (step 3a had
+70 MWh), grid curtailment 38 GWh, no negative hours. Price is flat: half of the hours between 100 and 106 EUR/MWh.
