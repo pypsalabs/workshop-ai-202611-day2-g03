@@ -15,6 +15,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 3c | + DE-LU net position to Core within JAO maxNetPos, hourly, both variants (`core_net_position_limits()`, `add_core_net_position_limit()`) | trade is limited by the flow-based domain published before the auction, not by the 50 GW of AC lines | 26.4 (+16.1) | 35.5 (73 / 322) | 16.8 (−3.4) | 52.5 (754 − 160 market) |
 | 4n | Nordic reference (3n) + WP3 3a-3c, merged (run de-backcast-2025-nordic) | one shared model: u05's WP3 on top of the Nordic variant | 24.3 (+12.4) | 45.4 (4 / 322) | 26.8 (−15.0) | 28.3 (514 − 92 market = 422 / 230) |
 | 5a | 4n + Alpine and French reservoirs at a water value (`alpine_water_value()`), same rule as NO/SE | AT/CH/FR reservoirs (24 GW, 600-800 h) were cyclic at 0 EUR/MWh and released the week's inflow as free evening power; water value = mean zone price of the 28 days before (AT/CH/FR, data up to 12 Sep 2025) | 24.2 (+13.3) | 45.3 (5 / 322) | 25.4 (−12.9) | 29.8 (430 / 230) |
+| 5b | 5a + neighbour nuclear: monthly availability (2024 P99 output) and must-run (2024 P5) for FR, BE, CH, CZ (`neighbour_nuclear()`) | as built FR nuclear was 47 GW all year and could fall to 0: in June 6 GW above any June-2024 hour, backing off at noon to absorb German solar; same rule as the German thermal fleet (3a) | 22.5 (+10.6) | 45.3 (5 / 322) | 24.9 (−14.5) | 18.3 (345 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -54,3 +55,9 @@ Notes on step 5a (2026-12-11, adopted): water values Jan AT 125.7, CH 122.6, FR 
 EUR/MWh. June price bias −15.0 -> −12.9, January neutral. The June evening is still set by storage and hydro
 around 65-72 EUR/MWh (observed 120-134); FR stays at 35 EUR/MWh in the evening with spare nuclear (next step).
 WP4.5a prototype (grid run keeps market positions) is documented in workshop/notes/grid/README.md, not adopted.
+
+Notes on step 5b (2026-12-11, adopted): helps both weeks. January price correlation 0.91, June 0.92. June net
+export still swings from +21 GW at 14:00 to −12 GW at 22:00 (measured about +9 / −4): neighbour pumped storage
+(~37 GW between noon and evening in FR, AT, CH, PL, BE, LU, CZ) and reservoirs at a flat water value. Open: a
+reservoir at a flat water value with a half-full 600 h store is an unlimited supply at that price, which caps
+the evening price near 70 EUR/MWh (observed 120-134). A weekly release budget would be more faithful.

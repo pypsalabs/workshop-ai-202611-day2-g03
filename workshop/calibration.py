@@ -21,6 +21,7 @@ Sections (one helper per work package, see workshop/PLAN.md):
 - WP2 fuel and CO2 prices: monthly 2025 market prices instead of flat defaults.
 - WP3 Nordic hydro water value (only with config/config.nordic.yaml, where NO and SE are modelled),
   and the same rule for the Alpine and French reservoirs (AT, CH, FR).
+- WP-X neighbours: monthly nuclear availability and must-run in FR, BE, CH, CZ from 2024 output.
 - WP3 price shape: German thermal availability and must-run floors from 2024 output; lignite at its
   short-run fuel cost; DE-LU net position within the Core flow-based domain published before the auction.
 """
@@ -350,6 +351,53 @@ def core_net_position_limits(n: pypsa.Network) -> None:
     print(f"WARNING: no JAO maxNetPos file covers {n.snapshots[0]}; cross-border trade only line-limited")
 
 
+# ---------------------------------------------------------------------------------------------------
+# WP-X neighbours: nuclear availability and must-run. Data: workshop/notes/neighbours/nuclear_2024.csv
+# (hourly 2024 output, Energy-Charts, fetched by the exchange agent with fetch_2024.py). 2024 only.
+# ---------------------------------------------------------------------------------------------------
+
+# As built, neighbour nuclear has one flat availability (FR 47 GW all year) and p_min_pu = 0, so in June
+# it offers 6 GW more than ever ran in June 2024 and backs off to 10 GW at noon to absorb German solar.
+# Same rule as for the German thermal fleet (thermal_availability): availability = 99th percentile of the
+# 2024 output in that month (planned maintenance is seasonal, EDF's outage plan is public before the
+# auction), must-run = 5th percentile (FR modulates a few GW, BE/CH/CZ run flat). GW, month: (FR, BE, CH, CZ)
+NUCLEAR_MAX_GW = {
+    1: (51.4, 4.0, 3.0, 4.0), 2: (48.5, 3.9, 3.0, 3.5), 3: (43.4, 3.8, 3.0, 3.5), 4: (43.0, 3.5, 3.0, 3.9),
+    5: (42.1, 3.8, 1.4, 2.9), 6: (40.8, 3.9, 2.8, 3.5), 7: (43.2, 3.9, 2.9, 3.4), 8: (43.3, 3.9, 2.9, 3.8),
+    9: (42.3, 2.9, 3.0, 3.5), 10: (45.0, 2.9, 2.9, 3.5), 11: (49.7, 2.9, 3.0, 3.0), 12: (52.8, 4.0, 3.0, 4.0),
+}
+NUCLEAR_MIN_GW = {
+    1: (43.3, 3.9, 3.0, 2.9), 2: (40.6, 3.8, 2.8, 2.4), 3: (30.7, 3.0, 2.9, 2.4), 4: (25.5, 2.5, 1.4, 2.7),
+    5: (29.3, 2.4, 0.4, 2.4), 6: (28.3, 3.2, 1.3, 1.4), 7: (28.3, 3.8, 2.8, 2.4), 8: (30.1, 2.8, 2.4, 2.4),
+    9: (30.6, 2.8, 2.6, 3.4), 10: (32.2, 2.9, 2.4, 2.4), 11: (40.5, 2.9, 2.9, 2.8), 12: (42.4, 2.9, 3.0, 2.9),
+}
+NUCLEAR_COUNTRIES = ["FR", "BE", "CH", "CZ"]
+
+
+def neighbour_nuclear(n: pypsa.Network) -> None:
+    """Monthly availability and must-run of neighbour nuclear from 2024 output, pro rata over p_nom."""
+    g = n.generators
+    country = g.bus.map(n.buses.country)
+    months = n.snapshots.month
+    hi = pd.DataFrame(NUCLEAR_MAX_GW, index=NUCLEAR_COUNTRIES).T.reindex(months).set_axis(n.snapshots) * 1e3
+    lo = pd.DataFrame(NUCLEAR_MIN_GW, index=NUCLEAR_COUNTRIES).T.reindex(months).set_axis(n.snapshots) * 1e3
+    pmax, pmin = {}, {}
+    for cc in NUCLEAR_COUNTRIES:
+        gens = g.index[(g.carrier == "nuclear") & (country == cc)]
+        if gens.empty:
+            continue
+        cap = g.loc[gens, "p_nom"].sum()
+        up = (hi[cc] / cap).clip(upper=1.0)
+        down = (lo[cc] / cap).clip(upper=up)
+        for gen in gens:
+            pmax[gen], pmin[gen] = up, down
+    if not pmax:
+        return
+    for attr, new in (("p_max_pu", pd.DataFrame(pmax)), ("p_min_pu", pd.DataFrame(pmin))):
+        df = n.generators_t[attr]
+        n.generators_t[attr] = pd.concat([df.drop(columns=new.columns, errors="ignore"), new], axis=1)
+
+
 def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     """
     Adjust the network before it is solved.
@@ -379,3 +427,6 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     thermal_availability(n)
     lignite_fuel_cost(n)
     core_net_position_limits(n)
+
+    # WP-X neighbours
+    neighbour_nuclear(n)
