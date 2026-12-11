@@ -13,6 +13,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 3a | WP3 (on top of step 2, without NO/SE) German thermal availability and monthly must-run floors from 2024 output (`thermal_availability()`) | biomass ran at nameplate, hard coal fully available, no gas CHP floor; 2024 scarcity-hour output and monthly 5th percentile | 28.8 (+20.0) | 35.6 (73 / 322) | 17.6 (−1.4) | 56.8 (708 − 85 market) |
 | 3b | + lignite fuel at short-run mining cost 3.1 instead of 7.9 EUR/MWh_th, all countries (`lignite_fuel_cost()`) | 7.9 is a full mining cost; dispatch sees only the variable cost (DIW DD 92) | 26.5 (+16.2) | 35.4 (74 / 322) | 18.1 (−2.1) | 56.6 |
 | 3c | + DE-LU net position to Core within JAO maxNetPos, hourly, both variants (`core_net_position_limits()`, `add_core_net_position_limit()`) | trade is limited by the flow-based domain published before the auction, not by the 50 GW of AC lines | 26.4 (+16.1) | 35.5 (73 / 322) | 16.8 (−3.4) | 52.5 (754 − 160 market) |
+| 4n | Nordic reference (3n) + WP3 3a-3c, merged (run de-backcast-2025-nordic) | one shared model: u05's WP3 on top of the Nordic variant | 24.3 (+12.4) | 45.4 (4 / 322) | 26.8 (−15.0) | 28.3 (514 − 92 market = 422 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -39,3 +40,10 @@ The January price is still 16 EUR/MWh too high and flat; no negative hours in Ju
 raises grid curtailment, because must-run plants behind bottlenecks cannot be redispatched (a WP4 question).
 The Core limit binds in 28 of 216 hours in January. Unscored sanity week 2025-03-10: price 26-106 EUR/MWh,
 70 MWh of load shedding.
+
+Notes on step 4n (merge of 3n and 3a-3c): no load shedding. January price better than either part
+(bias +16.8 / +16.1 -> +12.4), January curtailment still missing (4 / 322 GWh). June price 10 EUR/MWh lower
+than 3n: evenings 62 model vs 89 observed EUR/MWh (midday 22 vs 12). In the June evening NO/SE export about
+5 GW (max 7.6) at their water value (NO 56, SE 46 EUR/MWh) and set the German price, where gas did before;
+with cheaper lignite and the must-run floors less gas is needed. The effects do not add up; open question
+whether a flat water value (mean price of the 28 days before) is too low for peak hours. Not yet adopted.
