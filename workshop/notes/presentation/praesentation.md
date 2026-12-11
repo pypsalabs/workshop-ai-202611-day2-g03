@@ -18,6 +18,7 @@ style: |
 
 - Zwei Menschen (u05, u06), ein Haufen KI-Agenten, ein Modell: Day-ahead-Preis und TSO-Abregelung 2025
 - Training: 6.–12. Januar und 23.–29. Juni 2025 – Test: 15.–21. September (bewerten nur die Organisatoren)
+- Referenz jetzt: zusammengeführte Version (6b + 4.5a/4.5b + 7a + 6d) – Abgabe für die Testwoche steht
 
 ---
 
@@ -56,11 +57,11 @@ style: |
 
 ![h:250](../status_history/status_3_nordic-reference_afbe3a7.png)
 
-![h:250](../status_history/status_2026-12-11_1333_7f3e58e.png)
+![h:250](../status.png)
 
 <p>+ Norwegen/Schweden mit Wasserwert</p>
 
-<p>+ Fleet, Nachbarn, KWK (Referenz 6b)</p>
+<p>+ Fleet, Netz, EEG-Gebote, REMIT (Referenz heute)</p>
 
 </div>
 
@@ -70,8 +71,8 @@ style: |
 
 ![w:1150 center](score_progression.png)
 
-- Preis-MAE: Januar 22,2 → 17,1, Juni 18,7 → 19,9 EUR/MWh
-- Abregelung: Januar 20,4 → 5,3, Juni 72,5 → 15,9 GWh/Tag
+- Preis-MAE: Januar 22,2 → 17,3, Juni 18,7 → 20,0 EUR/MWh (Juni: hartnäckig)
+- Abregelung: Januar 20,4 → 5,3, Juni 72,5 → 16,1 GWh/Tag
 - Den großen Sprung macht der Netzlauf (4.5), nicht der Markt
 
 ---
@@ -120,5 +121,6 @@ style: |
 ![h:360 center](../grid/wp45_overview_curtailment_hourly.png)
 
 - Juni 26.–28.: Modell regelt zu viel ab; Juni-Abende zu billig
+- Preisspitzen zu niedrig: Modell-Deckel ~116 (Jan) bzw. ~98 EUR/MWh (Jun), beobachtet 165 bzw. 247 – in Arbeit
 - Negative Preise zu flach; Nachbarn bieten ihre Erneuerbaren noch bei 0
-- Nächste Schritte: Kraftwerks-Nichtverfügbarkeit aus REMIT (6d), Wasserwert als Kurve (6e), Test-Woche einreichen
+- Erledigt: REMIT-Nichtverfügbarkeit (6d) ist drin, Abgabe für die Testwoche steht; nächster Schritt: Wasserwert als Kurve (6e)
