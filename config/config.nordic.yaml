@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Contributors to PyPSA-Eur <https://github.com/pypsa/pypsa-eur>
+#
+# SPDX-License-Identifier: CC0-1.0
+
+# Overlay on config.backcast.yaml: adds Norway and Sweden as modelled countries.
+# Germany is linked to them directly (NordLink DE-NO 1.4 GW, Baltic Cable DE-SE 0.6 GW)
+# and through DK, NL and PL (Skagerrak, NorNed, Kontiskan/Oeresund, SwePol). Their reservoir
+# hydro is the large flexible resource next to the German market; without it the
+# model has no Nordic import or export at all.
+#
+# Own run name, so it builds into its own resources/ and results/ folders and does
+# not touch the reference model (de-backcast-2025).
+#
+#   pixi run snakemake backcast_all -c2 --configfile config/config.backcast.yaml config/config.nordic.yaml
+
+run:
+  name: de-backcast-2025-nordic
+
+countries: [DE, DK, NL, BE, LU, FR, CH, AT, CZ, PL, "NO", SE]  # "NO" quoted, YAML would read it as false
+
+clustering:
+  cluster_network:
+    n_clusters: 131          # 125 as before + 3 NO + 3 SE; Germany keeps 100 nodes
+  focus_weights:             # share of the 131 nodes per country (node count / 131)
+    DE: 0.76335              # 100 (a hair below 100/131 so the weights sum to <= 1)
+    FR: 0.030534             # 4
+    PL: 0.022901             # 3
+    NL: 0.022901             # 3
+    AT: 0.022901             # 3
+    CH: 0.022901             # 3
+    CZ: 0.022901             # 3
+    DK: 0.022901             # 3, two synchronous areas
+    BE: 0.015267             # 2
+    LU: 0.007634             # 1
+    "NO": 0.022901            # 3, south (NO1/NO2/NO5 hydro) and the north
+    SE: 0.022901             # 3, SE3/SE4 load centre and the northern hydro

@@ -4,10 +4,13 @@ Row 1: hourly day-ahead price, model (market run) vs observed.
 Row 2: daily TSO curtailment, model (grid minus market run) vs observed.
 Row 3: German generation in the market run, by technology group.
 
-Run: pixi run python workshop/notes/plot_status.py
-The previous status.png is kept in workshop/notes/status_history/ before it is overwritten.
+Run: pixi run python workshop/notes/plot_status.py [--run RUN] [--title TITLE]
+  default run de-backcast-2025 (the reference model) -> status.png;
+  another run, e.g. de-backcast-2025-nordic -> status_nordic.png.
+The previous plot is kept in workshop/notes/status_history/ before it is overwritten.
 """
 
+import argparse
 import shutil
 import subprocess
 import sys
@@ -23,9 +26,16 @@ ROOT = next(p for p in [Path.cwd(), *Path.cwd().parents] if (p / "workshop/plots
 sys.path.insert(0, str(ROOT / "workshop/plotstyle"))
 import studystyle as st  # noqa: E402
 
-RES = ROOT / "results/de-backcast-2025/backcast"
+REFERENCE = "de-backcast-2025"
+ap = argparse.ArgumentParser()
+ap.add_argument("--run", default=REFERENCE, help="run name in results/")
+ap.add_argument("--title", default="WP1 wind + WP2 fuel prices", help="what the state contains")
+args = ap.parse_args()
+
+RES = ROOT / f"results/{args.run}/backcast"
 WEEKS = {"2025-01-06": "6 to 12 January", "2025-06-23": "23 to 29 June"}
-OUT = ROOT / "workshop/notes/status.png"
+suffix = "" if args.run == REFERENCE else "_" + args.run.removeprefix(REFERENCE + "-")
+OUT = ROOT / f"workshop/notes/status{suffix}.png"
 
 st.use()
 metrics = pd.read_csv(RES / "metrics_summary.csv", index_col="week")
@@ -81,14 +91,14 @@ for j, (week, name) in enumerate(WEEKS.items()):
         st.legend_squares(ax, [(st.GROUPS[c], c) for c in mix.columns[::-1]] + [(st.TEXT, "load (dashed)")],
                           loc="upper left", bbox_to_anchor=(1.01, 1), fontsize=7.5)
 
-fig.suptitle("Backcast Germany 2025, current state (WP1 wind + WP2 fuel prices)", x=0.01, ha="left",
+fig.suptitle(f"Backcast Germany 2025, {args.run}: {args.title}", x=0.01, ha="left",
              fontweight="bold")
 if OUT.exists():  # keep the previous plot as an intermediate
     HIST = OUT.parent / "status_history"
     HIST.mkdir(exist_ok=True)
     rev = subprocess.run(["git", "log", "-1", "--format=%h", "--", str(OUT)], cwd=ROOT,
                          capture_output=True, text=True).stdout.strip() or "untracked"
-    keep = HIST / f"status_{datetime.now():%Y-%m-%d_%H%M}_{rev}.png"
+    keep = HIST / f"{OUT.stem}_{datetime.now():%Y-%m-%d_%H%M}_{rev}.png"
     shutil.copy2(OUT, keep)
     print("previous plot kept as", keep)
 fig.savefig(OUT, dpi=300)

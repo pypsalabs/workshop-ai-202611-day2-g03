@@ -19,7 +19,10 @@ into a config file instead; see workshop/BACKCAST.md.
 Sections (one helper per work package, see workshop/PLAN.md):
 - WP1 wind: offshore capacity to the real farm clusters, wind availability curves.
 - WP2 fuel and CO2 prices: monthly 2025 market prices instead of flat defaults.
+- WP3 Nordic hydro water value (only with config/config.nordic.yaml, where NO and SE are modelled).
 """
+
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -38,6 +41,16 @@ OFFSHORE_CLUSTERS_DE = {
     "DE0 18AC": 111,   # North Sea, Weser/Elbe (Nordergruende)
     "DE0 37AC": 1211,  # Baltic, east of Ruegen (Wikinger, Arkona, Baltic Eagle)
     "DE0 62AC": 336,   # Baltic, Darss (EnBW Baltic 1+2)
+}
+# Position (lon, lat) of these nodes in the reference model (de-backcast-2025). Node names depend on the
+# clustering (another set of countries renumbers them, e.g. "DE1 14AC"), so relocate_offshore() takes the
+# German offshore node nearest to each position. In the reference model that is the named node itself.
+OFFSHORE_NODE_XY = {
+    "DE0 36AC": (8.0216, 53.4371),
+    "DE0 44AC": (9.3624, 53.8000),
+    "DE0 18AC": (8.5191, 53.1351),
+    "DE0 37AC": (13.2995, 53.9142),
+    "DE0 62AC": (12.2044, 54.0088),
 }
 
 # Availability curves applied to each German wind generator's hourly p_max_pu. Fitted once on the
@@ -60,13 +73,19 @@ def relocate_offshore(n: pypsa.Network) -> None:
     off = _german(n, ["offwind-ac", "offwind-dc", "offwind-float"])
     total = n.generators.loc[off, "p_nom"].sum()
     built = n.generators.loc[off].groupby("bus").p_nom.sum()
-    share = {b: mw / sum(OFFSHORE_CLUSTERS_DE.values()) for b, mw in OFFSHORE_CLUSTERS_DE.items()}
-    missing = [b for b in share if built.get(b, 0) <= 0]
-    if missing:
-        raise ValueError(f"no offshore generator to scale at {missing}")
+    built = built[built > 0]
+    xy = n.buses.loc[built.index, ["x", "y"]]
+    share = {}
+    for name, mw in OFFSHORE_CLUSTERS_DE.items():
+        x, y = OFFSHORE_NODE_XY[name]
+        dist = np.hypot(xy.x - x, xy.y - y)
+        if dist.min() > 0.3:  # degrees, about 20-30 km: no offshore node near this farm cluster
+            raise ValueError(f"no offshore generator near {name} ({x}, {y})")
+        bus = dist.idxmin()
+        share[bus] = share.get(bus, 0.0) + mw / sum(OFFSHORE_CLUSTERS_DE.values())
     for gen in off:
         bus = n.generators.at[gen, "bus"]
-        f = share.get(bus, 0.0) * total / built[bus] if built[bus] > 0 else 0.0
+        f = share.get(bus, 0.0) * total / built[bus] if bus in built.index else 0.0
         for attr in ("p_nom", "p_nom_min", "p_nom_max"):
             if np.isfinite(n.generators.at[gen, attr]):
                 n.generators.at[gen, attr] *= f
@@ -160,6 +179,54 @@ def fuel_prices(n: pypsa.Network, config: dict) -> None:
     n.generators_t.marginal_cost = pd.concat([mc_t.drop(columns=old), new], axis=1)
 
 
+# ---------------------------------------------------------------------------------------------------
+# WP3 Nordic hydro water value (config/config.nordic.yaml). Derivation: workshop/notes/nordic/
+# ---------------------------------------------------------------------------------------------------
+
+# Daily mean day-ahead prices of NO2 and SE4 (Bundesnetzagentur | SMARD.de via Energy-Charts, CC BY 4.0),
+# from 25 Nov 2024 up to 12 Sep 2025 only: the last day the test week's window needs. Nothing of the
+# test week (15-21 Sep 2025) is in it.
+NORDIC_PRICES = Path(__file__).parent / "notes/nordic/dayahead_daily_no2_se4.csv"
+WATER_VALUE_ZONE = {"NO": "NO2", "SE": "SE4"}  # zone whose price stands for the country's reservoirs
+WATER_VALUE_WINDOW_DAYS = 28
+RESERVOIR_START_FILL = 0.5  # share of the energy capacity at the start of the window
+
+
+def nordic_water_value(n: pypsa.Network, config: dict) -> None:
+    """Let Norwegian and Swedish reservoirs dispatch at a water value instead of cyclically.
+
+    A one-week solve with cyclic storage forces each reservoir to use exactly the inflow of that week.
+    Real Nordic reservoirs shift water across seasons: drawn down in winter (inflow about half of the
+    load), refilled by snowmelt in spring and summer. Cyclic, the model sheds load in Norway in January
+    and dumps hydro at zero price in June.
+
+    Instead: start half full, not cyclic, and offer at a water value: the mean day-ahead price of the
+    zone over the 28 days before the first solved day. That price is known before the week's auctions,
+    and the rule is the same for every week. Does nothing in a model without NO/SE reservoirs.
+    """
+    su = n.storage_units
+    country = su.bus.map(n.buses.country)
+    hydro = su.index[(su.carrier == "hydro") & country.isin(list(WATER_VALUE_ZONE))]
+    if hydro.empty:
+        return
+
+    tz = config["backcast"]["timezone"]
+    first_day = n.snapshots[0].tz_localize("UTC").tz_convert(tz).normalize().tz_localize(None)
+    window = pd.date_range(end=first_day - pd.Timedelta(days=1), periods=WATER_VALUE_WINDOW_DAYS, freq="D")
+    prices = pd.read_csv(NORDIC_PRICES, index_col=0, parse_dates=True)
+    missing = window.difference(prices.index)
+    if len(missing):
+        raise ValueError(
+            f"{NORDIC_PRICES.name} lacks {len(missing)} days of the water-value window "
+            f"{window[0].date()}..{window[-1].date()}; extend it (never with days of the test week)."
+        )
+    value = prices.loc[window].mean()
+
+    su.loc[hydro, "cyclic_state_of_charge"] = False
+    su.loc[hydro, "state_of_charge_initial"] = RESERVOIR_START_FILL * su.loc[hydro, "max_hours"] * su.loc[hydro, "p_nom"]
+    su.loc[hydro, "marginal_cost"] = country[hydro].map(WATER_VALUE_ZONE).map(value)
+
+
 def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     """
     Adjust the network before it is solved.
@@ -180,3 +247,6 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
 
     # WP2 fuel and CO2 prices
     fuel_prices(n, config)
+
+    # WP3 Nordic hydro water value (no effect without NO/SE in the model)
+    nordic_water_value(n, config)
