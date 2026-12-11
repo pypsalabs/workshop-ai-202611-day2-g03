@@ -20,6 +20,8 @@ Sections (one helper per work package, see workshop/PLAN.md):
 - WP1 wind: offshore capacity to the real farm clusters, wind availability curves.
 - WP2 fuel and CO2 prices: monthly 2025 market prices instead of flat defaults.
 - WP3 Nordic hydro water value (only with config/config.nordic.yaml, where NO and SE are modelled).
+- WP3 price shape: German thermal availability and must-run floors from 2024 output; lignite at its
+  short-run fuel cost; DE-LU net position within the Core flow-based domain published before the auction.
 """
 
 from pathlib import Path
@@ -227,6 +229,103 @@ def nordic_water_value(n: pypsa.Network, config: dict) -> None:
     su.loc[hydro, "marginal_cost"] = country[hydro].map(WATER_VALUE_ZONE).map(value)
 
 
+# ---------------------------------------------------------------------------------------------------
+# WP3 price shape. Derivation: workshop/notes/price/ (stats_2024.py, diagnostics in README.md)
+# ---------------------------------------------------------------------------------------------------
+
+# Share of installed German capacity that was on the market, from 2024 (the year before; no test-week
+# information): the most each carrier delivered in the 50 hours of highest residual load of 2024 (the
+# Nov/Dec Dunkelflaute, prices up to ~900 EUR/MWh, so every plant on the market ran), over installed.
+# The rest is grid reserve, outages, and industrial plants serving their own site (not in the public load).
+THERMAL_AVAILABILITY_DE = {"lignite": 0.946, "coal": 0.594, "gas": 0.485, "oil": 0.294, "biomass": 0.582}
+# Must-run floor by month, share of installed: 5th percentile of 2024 hourly output in that month
+# (heat-led CHP, industrial, inflexible units, EEG biomass that runs regardless of price).
+# month: (lignite, coal, gas, oil, biomass)
+MUST_RUN_DE = {
+    1: (0.203, 0.105, 0.089, 0.082, 0.463),
+    2: (0.210, 0.101, 0.100, 0.081, 0.465),
+    3: (0.201, 0.069, 0.075, 0.083, 0.466),
+    4: (0.168, 0.050, 0.060, 0.083, 0.422),
+    5: (0.196, 0.021, 0.044, 0.082, 0.414),
+    6: (0.182, 0.028, 0.034, 0.078, 0.404),
+    7: (0.198, 0.018, 0.033, 0.079, 0.394),
+    8: (0.186, 0.020, 0.036, 0.092, 0.387),
+    9: (0.209, 0.055, 0.042, 0.084, 0.405),
+    10: (0.267, 0.057, 0.052, 0.059, 0.430),
+    11: (0.285, 0.117, 0.096, 0.066, 0.454),
+    12: (0.189, 0.097, 0.096, 0.078, 0.463),
+}
+GROUP_OF_CARRIER = {"lignite": "lignite", "coal": "coal", "CCGT": "gas", "OCGT": "gas", "oil": "oil",
+                    "biomass": "biomass"}
+
+
+def thermal_availability(n: pypsa.Network) -> None:
+    """Cap German thermal output at the 2024 market availability and add monthly must-run floors.
+
+    The floor of a group is put on its baseload carriers only (gas: CCGT, not OCGT), scaled so the group
+    total matches. Each hour gets the floor of its month.
+    """
+    g = n.generators
+    floors = pd.DataFrame(MUST_RUN_DE, index=["lignite", "coal", "gas", "oil", "biomass"]).T
+    floors = floors.reindex(n.snapshots.month).set_axis(n.snapshots)
+    pmax_t, pmin_t = {}, {}
+    for group, avail in THERMAL_AVAILABILITY_DE.items():
+        carriers = [c for c, grp in GROUP_OF_CARRIER.items() if grp == group]
+        gens = _german(n, carriers)
+        if gens.empty:
+            continue
+        runs = gens[(g.loc[gens, "carrier"] != "OCGT").values]
+        scale = g.loc[gens, "p_nom"].sum() / g.loc[runs, "p_nom"].sum()
+        for gen in gens:
+            pmax_t[gen] = pd.Series(avail, index=n.snapshots)
+            pmin_t[gen] = (floors[group] * scale).clip(upper=avail) if gen in runs else 0.0 * floors[group]
+    for attr, new in (("p_max_pu", pmax_t), ("p_min_pu", pmin_t)):
+        df = getattr(n.generators_t, attr)
+        new = pd.DataFrame(new)
+        setattr(n.generators_t, attr, pd.concat([df.drop(columns=new.columns, errors="ignore"), new], axis=1))
+
+
+# Lignite has no market price: plants sit next to their mines. The cost data's 7.9423 EUR/MWh_th is in the
+# range of full mining costs (3.3-13.5 incl. depreciation and capital, Agora/Forum Energii 2020); the
+# dispatch decision only sees the variable mining cost, 3.1 EUR/MWh_th (DIW Data Documentation 92, 2017;
+# literature range 1.4-6).
+LIGNITE_FUEL = {"base": 7.9423, "short_run": 3.1}
+
+
+def lignite_fuel_cost(n: pypsa.Network) -> None:
+    """Price lignite fuel at its short-run mining cost instead of a full cost, in every country."""
+    g = n.generators
+    lig = g.index[g.carrier == "lignite"]
+    delta = (LIGNITE_FUEL["short_run"] - LIGNITE_FUEL["base"]) / g.loc[lig, "efficiency"]
+    mc_t = n.generators_t.marginal_cost
+    in_t = lig.intersection(mc_t.columns)
+    mc_t[in_t] = mc_t[in_t] + delta[in_t]
+    rest = lig.difference(in_t)
+    n.generators.loc[rest, "marginal_cost"] += delta[rest]
+
+
+# Cross-border trade. The model's AC lines from DE-LU to its Core neighbours carry about 50 GW (70 % of
+# rating), so it exported up to 20 GW (January) and 37 GW (June). In the market, trade is limited by the
+# Core flow-based domain that JAO publishes before the day-ahead auction; its extreme DE-LU net positions
+# (maxNetPos, hourly, typically -15 to +13 GW) are trade limits and may be used for any week (AGENTS.md).
+# Data: data/backcast/jao/ (workshop/notes/price/fetch_jao_maxnetpos.py). The constraint itself is added
+# in data/custom_extra_functionality.py (add_core_net_position_limit).
+JAO_DIR = "data/backcast/jao"
+
+
+def core_net_position_limits(n: pypsa.Network) -> None:
+    """Point the solve to the hourly Core net-position limits of this week, if they are there."""
+    from pathlib import Path
+
+    for f in sorted(Path(JAO_DIR).glob("maxnetpos_de_*.csv")):
+        idx = pd.read_csv(f, index_col=0, parse_dates=True).index
+        # files are UTC days; snapshots start at local midnight (22:00 or 23:00 UTC the day before)
+        if idx[0] <= n.snapshots[0] + pd.Timedelta("3h") and idx[-1] >= n.snapshots[-1] - pd.Timedelta("3h"):
+            n.meta = dict(n.meta or {}, core_net_position_file=str(f))
+            return
+    print(f"WARNING: no JAO maxNetPos file covers {n.snapshots[0]}; cross-border trade only line-limited")
+
+
 def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     """
     Adjust the network before it is solved.
@@ -250,3 +349,8 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
 
     # WP3 Nordic hydro water value (no effect without NO/SE in the model)
     nordic_water_value(n, config)
+
+    # WP3 price shape
+    thermal_availability(n)
+    lignite_fuel_cost(n)
+    core_net_position_limits(n)

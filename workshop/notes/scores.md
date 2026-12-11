@@ -10,6 +10,9 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 1 | WP1 wind: offshore to real farm clusters, availability curves (commit 6e61da6) | real farm locations; curves fitted on measured 2025 without September | 25.6 (+7.4) | 40.8 (36 / 322) | 19.4 (−1.5) | 42.0 (520 / 230) |
 | 2 | WP2 fuel and CO2: monthly 2025 prices (TTF, coal, Brent from World Bank; EUA auctions; ECB USD/EUR), all countries | fuel and CO2 prices known before the auction; defaults were flat (gas 42.9, coal 7.8 EUR/MWh_th, CO2 74) | 29.0 (+19.1) | 38.9 (50 / 322) | 18.7 (+0.1) | 42.3 (521 / 230) |
 | 3n | Nordic variant: NO and SE modelled (config/config.nordic.yaml), reservoirs at a water value (`nordic_water_value()`) | Germany's Nordic links (NordLink, Baltic Cable, via DK/NL/PL) were missing; weekly cyclic reservoirs shed load in NO in January (118 GWh) and dumped hydro at 0 EUR/MWh in June, so water value = mean NO2/SE4 price of the 28 days before the week | 27.6 (+16.8) | 45.8 (1 / 322) | 23.1 (−5.1) | 28.7 (318 / 230) |
+| 3a | WP3 (on top of step 2, without NO/SE) German thermal availability and monthly must-run floors from 2024 output (`thermal_availability()`) | biomass ran at nameplate, hard coal fully available, no gas CHP floor; 2024 scarcity-hour output and monthly 5th percentile | 28.8 (+20.0) | 35.6 (73 / 322) | 17.6 (−1.4) | 56.8 (708 − 85 market) |
+| 3b | + lignite fuel at short-run mining cost 3.1 instead of 7.9 EUR/MWh_th, all countries (`lignite_fuel_cost()`) | 7.9 is a full mining cost; dispatch sees only the variable cost (DIW DD 92) | 26.5 (+16.2) | 35.4 (74 / 322) | 18.1 (−2.1) | 56.6 |
+| 3c | + DE-LU net position to Core within JAO maxNetPos, hourly, both variants (`core_net_position_limits()`, `add_core_net_position_limit()`) | trade is limited by the flow-based domain published before the auction, not by the 50 GW of AC lines | 26.4 (+16.1) | 35.5 (73 / 322) | 16.8 (−3.4) | 52.5 (754 − 160 market) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -29,3 +32,10 @@ reference still sheds 605 MWh in Germany in January). Without the water value th
 Jan 30.4 (+21.2) / 45.9 and Jun 34.8 (−24.0) / 72.0. With it: January price closer, June price now
 5 EUR/MWh too low, June curtailment better, January curtailment gone. Water values: Jan NO2 61.0,
 SE4 56.9; Jun 56.2 / 46.1 EUR/MWh. Plot: workshop/notes/status_nordic.png.
+
+Notes on steps 3a-3c (scored on top of step 2, without NO/SE; details in workshop/notes/price/README.md): January dispatch by carrier now matches the real
+week within about 1 GW (lignite, coal, biomass, oil, and the minimum levels); gas is still low (4.0 vs 8.0 GW).
+The January price is still 16 EUR/MWh too high and flat; no negative hours in June (32 observed). In June, 3a
+raises grid curtailment, because must-run plants behind bottlenecks cannot be redispatched (a WP4 question).
+The Core limit binds in 28 of 216 hours in January. Unscored sanity week 2025-03-10: price 26-106 EUR/MWh,
+70 MWh of load shedding.

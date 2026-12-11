@@ -67,3 +67,39 @@ def custom_extra_functionality(n, snapshots, snakemake):
         m._solver_dir = solver_dir
 
     # Your own constraints go here, e.g. m.add_constraints(...).
+
+    add_core_net_position_limit(n, snapshots)
+
+
+# Core flow-based bidding zones that DE-LU trades with over AC lines; DK and CH are outside Core and keep
+# their line limits, ALEGrO (BE-DE DC) is a separate hub in Core and is not part of DE-LU's net position.
+CORE_NEIGHBOURS = ["AT", "BE", "CZ", "FR", "NL", "PL"]
+DE_LU = ["DE", "LU"]
+
+
+def add_core_net_position_limit(n, snapshots):
+    """WP3: keep DE-LU's net export to Core within the flow-based domain published before the auction.
+
+    calibrate() (workshop/calibration.py, core_net_position_limits) puts the path of the hourly limits in
+    n.meta["core_net_position_file"]; nothing happens if it is missing.
+    """
+    import pandas as pd
+
+    path = n.meta.get("core_net_position_file") if isinstance(n.meta, dict) else None
+    if not path:
+        return
+    lim = pd.read_csv(path, index_col=0, parse_dates=True)
+    lim = lim.reindex(lim.index.union(snapshots)).interpolate().ffill().bfill().loc[snapshots]
+    m = n.model
+    c = n.buses.country
+    c0, c1 = n.lines.bus0.map(c), n.lines.bus1.map(c)
+    out = n.lines.index[c0.isin(DE_LU) & c1.isin(CORE_NEIGHBOURS)]
+    inn = n.lines.index[c1.isin(DE_LU) & c0.isin(CORE_NEIGHBOURS)]
+    s = m.variables["Line-s"]
+    export = s.sel(name=list(out)).sum("name") - s.sel(name=list(inn)).sum("name")
+    lo = xr.DataArray(lim.min_de.values, coords={"snapshot": snapshots})
+    hi = xr.DataArray(lim.max_de.values, coords={"snapshot": snapshots})
+    m.add_constraints(export <= hi, name="core-net-position-max")
+    m.add_constraints(export >= lo, name="core-net-position-min")
+    print(f"Core net position of DE-LU limited to [{lim.min_de.mean():.0f}, {lim.max_de.mean():.0f}] MW on "
+          f"average over {len(out) + len(inn)} lines", flush=True)
