@@ -14,6 +14,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 3b | + lignite fuel at short-run mining cost 3.1 instead of 7.9 EUR/MWh_th, all countries (`lignite_fuel_cost()`) | 7.9 is a full mining cost; dispatch sees only the variable cost (DIW DD 92) | 26.5 (+16.2) | 35.4 (74 / 322) | 18.1 (−2.1) | 56.6 |
 | 3c | + DE-LU net position to Core within JAO maxNetPos, hourly, both variants (`core_net_position_limits()`, `add_core_net_position_limit()`) | trade is limited by the flow-based domain published before the auction, not by the 50 GW of AC lines | 26.4 (+16.1) | 35.5 (73 / 322) | 16.8 (−3.4) | 52.5 (754 − 160 market) |
 | 4n | Nordic reference (3n) + WP3 3a-3c, merged (run de-backcast-2025-nordic) | one shared model: u05's WP3 on top of the Nordic variant | 24.3 (+12.4) | 45.4 (4 / 322) | 26.8 (−15.0) | 28.3 (514 − 92 market = 422 / 230) |
+| 5a | 4n + Alpine and French reservoirs at a water value (`alpine_water_value()`), same rule as NO/SE | AT/CH/FR reservoirs (24 GW, 600-800 h) were cyclic at 0 EUR/MWh and released the week's inflow as free evening power; water value = mean zone price of the 28 days before (AT/CH/FR, data up to 12 Sep 2025) | 24.2 (+13.3) | 45.3 (5 / 322) | 25.4 (−12.9) | 29.8 (430 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -48,3 +49,8 @@ than 3n: evenings 62 model vs 89 observed EUR/MWh (midday 22 vs 12). In the June
 with cheaper lignite and the must-run floors less gas is needed. The effects do not add up; open question
 whether a flat water value (mean price of the 28 days before) is too low for peak hours. Adopted as the reference
 model on 2026-12-11.
+
+Notes on step 5a (2026-12-11, adopted): water values Jan AT 125.7, CH 122.6, FR 93.2; Jun 64.1 / 60.6 / 28.4
+EUR/MWh. June price bias −15.0 -> −12.9, January neutral. The June evening is still set by storage and hydro
+around 65-72 EUR/MWh (observed 120-134); FR stays at 35 EUR/MWh in the evening with spare nuclear (next step).
+WP4.5a prototype (grid run keeps market positions) is documented in workshop/notes/grid/README.md, not adopted.

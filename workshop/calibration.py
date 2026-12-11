@@ -19,7 +19,8 @@ into a config file instead; see workshop/BACKCAST.md.
 Sections (one helper per work package, see workshop/PLAN.md):
 - WP1 wind: offshore capacity to the real farm clusters, wind availability curves.
 - WP2 fuel and CO2 prices: monthly 2025 market prices instead of flat defaults.
-- WP3 Nordic hydro water value (only with config/config.nordic.yaml, where NO and SE are modelled).
+- WP3 Nordic hydro water value (only with config/config.nordic.yaml, where NO and SE are modelled),
+  and the same rule for the Alpine and French reservoirs (AT, CH, FR).
 - WP3 price shape: German thermal availability and must-run floors from 2024 output; lignite at its
   short-run fuel cost; DE-LU net position within the Core flow-based domain published before the auction.
 """
@@ -206,27 +207,50 @@ def nordic_water_value(n: pypsa.Network, config: dict) -> None:
     zone over the 28 days before the first solved day. That price is known before the week's auctions,
     and the rule is the same for every week. Does nothing in a model without NO/SE reservoirs.
     """
+    _reservoir_water_value(n, config, WATER_VALUE_ZONE, NORDIC_PRICES)
+
+
+# Alpine and French reservoir hydro (AT, CH, FR: 24 GW with 600-800 h of storage) is the same case as the
+# Nordic reservoirs: seasonal storage, filled by snowmelt in spring and summer, drawn down in winter. As
+# built it is cyclic over the week at 0 EUR/MWh, so in June it releases the whole week's inflow as free
+# peak power (about 17 GW in the evening) and caps the evening price. Same rule as the Nordic reservoirs.
+# Daily mean day-ahead prices AT, CH, FR (Bundesnetzagentur | SMARD.de via Energy-Charts, CC BY 4.0),
+# 25 Nov 2024 to 12 Sep 2025 only; nothing of the test week.
+ALPINE_PRICES = Path(__file__).parent / "notes/hydro/dayahead_daily_at_ch_fr.csv"
+ALPINE_WATER_VALUE_ZONE = {"AT": "AT", "CH": "CH", "FR": "FR"}
+
+
+def alpine_water_value(n: pypsa.Network, config: dict) -> None:
+    """Alpine and French reservoirs dispatch at a water value instead of cyclically (as the Nordic ones)."""
+    _reservoir_water_value(n, config, ALPINE_WATER_VALUE_ZONE, ALPINE_PRICES)
+
+
+def _reservoir_water_value(n: pypsa.Network, config: dict, zones: dict, price_file: Path) -> None:
+    """Reservoirs of the given countries: start half full, not cyclic, offered at the mean day-ahead price
+    of their zone over the 28 days before the first solved day."""
     su = n.storage_units
     country = su.bus.map(n.buses.country)
-    hydro = su.index[(su.carrier == "hydro") & country.isin(list(WATER_VALUE_ZONE))]
+    hydro = su.index[(su.carrier == "hydro") & country.isin(list(zones))]
     if hydro.empty:
         return
 
     tz = config["backcast"]["timezone"]
     first_day = n.snapshots[0].tz_localize("UTC").tz_convert(tz).normalize().tz_localize(None)
     window = pd.date_range(end=first_day - pd.Timedelta(days=1), periods=WATER_VALUE_WINDOW_DAYS, freq="D")
-    prices = pd.read_csv(NORDIC_PRICES, index_col=0, parse_dates=True)
+    prices = pd.read_csv(price_file, index_col=0, parse_dates=True)
     missing = window.difference(prices.index)
     if len(missing):
         raise ValueError(
-            f"{NORDIC_PRICES.name} lacks {len(missing)} days of the water-value window "
+            f"{price_file.name} lacks {len(missing)} days of the water-value window "
             f"{window[0].date()}..{window[-1].date()}; extend it (never with days of the test week)."
         )
     value = prices.loc[window].mean()
 
     su.loc[hydro, "cyclic_state_of_charge"] = False
     su.loc[hydro, "state_of_charge_initial"] = RESERVOIR_START_FILL * su.loc[hydro, "max_hours"] * su.loc[hydro, "p_nom"]
-    su.loc[hydro, "marginal_cost"] = country[hydro].map(WATER_VALUE_ZONE).map(value)
+    su.loc[hydro, "marginal_cost"] = country[hydro].map(zones).map(value)
+    print(f"water value {sorted(zones)}: {value.round(1).to_dict()} EUR/MWh "
+          f"({window[0].date()}..{window[-1].date()})", flush=True)
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -349,6 +373,7 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
 
     # WP3 Nordic hydro water value (no effect without NO/SE in the model)
     nordic_water_value(n, config)
+    alpine_water_value(n, config)
 
     # WP3 price shape
     thermal_availability(n)
