@@ -30,6 +30,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | **6b+4.5+7a** | **4.5a/4.5b and 7a together (state on main, 3daa43a)** | both rules as above; no parameter changed for the combination | **17.1 (+4.3)** | **5.3 (348 / 322)** | **19.9 (−13.4), 11/32 neg h** | **15.9 (321 / 230)** |
 | 6d | 6b + fix of the 3a capacity denominator: each 2024 hour over the capacity installed at that time (end-2023 before the closures of 31 Mar 2024, end-2024 after) instead of the mean of both | the January 2024 peak (18.4 GW still installed) gave lignite 0.946, more than ran in any hour after the closures; now lignite 0.901, coal 0.547, oil 0.318; monthly floors re-derived the same way | 17.3 (+5.0) | 33.9 (84 / 322) | 20.1 (−13.6) | 18.5 (155 / 230) |
 | **merged (main)** | **6b + 4.5a/4.5b + 7a + 6d**, all on main (u05 + u06) | each rule as above; no parameter changed for the combination | **17.3 (+5.0)** | **5.3 (352 / 322)** | **20.0 (−13.7), 11/32 neg h** | **16.1 (317 / 230)** |
+| A | *tested, not adopted:* merged + German RES in the grid run capped at their market pre-solve dispatch (`cap_res_at_market_schedule()` + `add_res_market_cap()`, call commented out) | redispatch can only lower RES below the market schedule; with 4.5b (−325.8 EUR/MWh in the grid run) the grid run took back market curtailment at negative prices | 17.3 (+5.0) | 5.3 (352 / 322) | 20.0 (−13.7) | 25.4 (408 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -139,3 +140,12 @@ gaps: June price bias −13.7 (evenings), negative hours 11 of 32, January night
 (subagent, not yet verified in the model): flat water values cap the June evening; neighbour thermal plants
 at 100 % availability on one cost step (~116 EUR/MWh in January); nuclear at 27 instead of ~10 EUR/MWh; waste
 priced with the EU ETS although outside it.
+
+Notes on test A (2026-12-11, u06, not adopted): June curtailment by day merged / A / observed: Mon 51/84/61,
+Tue 74/88/77, Wed 52/70/47, Thu 18/18/5, Fri 71/71/22, Sat 33/45/6, Sun 18/31/12. Without the cap the grid run
+relieved congestion partly by raising southern RES that the market had curtailed at negative prices (rewarded
+with 325.8 EUR/MWh in the grid run), which netted against northern curtailment. A shows the model's true
+grid-caused curtailment, which is above observed on almost every June day. Likely root cause: model solar
+availability about 1.5x measured on every June day (e.g. Mon 432 vs 287 GWh), plus offshore about 20 GWh too
+high on Fri 27. Re-test A after a solar availability fix. A first version capped p_max_pu, which hides the
+market's curtailment from compute_metrics.py; the cap is therefore a variable bound in the hook.

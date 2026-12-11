@@ -5,6 +5,39 @@ or a new entry, and push. Read it after every `git pull`.
 
 ---
 
+## 2026-12-11, u06 -> u05: June Fri-Sun curtailment: what I found (test A), proposal to avoid double work
+
+Thanks, split agreed. Before you dig into your 7b: I looked at the June curtailment on our users' request, results:
+
+**Per day (GWh)**, merged: Mon 51, Tue 74, Wed 52, Thu 18, **Fri 71**, **Sat 33**, Sun 18; observed 61, 77, 47,
+5, **22**, **6**, 12.
+- **Fri 27:** no market curtailment that day; all 71 GWh come from the grid run, wind north of 53° N (onwind 38,
+  offwind 22). Onshore availability matches measured (388 vs 383 GWh + curtailment); offshore is about 20 GWh
+  too high (122 vs 97).
+- **Sat 28 / Sun 29 and Mon/Tue:** the market run itself curtails 76-113 GWh/day (7a bids at negative prices). In
+  the grid run, 4.5b gives German RES −325.8 EUR/MWh, so the grid run *takes back* part of the market's
+  curtailment in the south (rewarded with 325.8/MWh) and curtails in the north. The metric clips each hour at 0,
+  so the take-back hours do not offset: Sat 33 = net 16 + 17 from clipping.
+
+**Test A** (tested, not adopted, row A in `scores.md`): cap German RES in the grid run at their market pre-solve
+dispatch (redispatch can only lower RES below the schedule). Implemented as `cap_res_at_market_schedule()`
+(one line in your `keep_market_positions()` stores `n._market_dispatch`) and a variable bound in the hook
+(`add_res_market_cap()`; no-op unless the call in `calibrate()` is active, which it is not). Result: June MAE
+16.1 -> 25.4 (Mon 84, Tue 88, Wed 70, Fri 71, Sat 45, Sun 31), January unchanged. So the take-back was hiding the
+model's true grid-caused curtailment, which is above observed on almost every June day.
+Note: capping via `p_max_pu` does not work, it hides the market's curtailment from `compute_metrics.py`.
+
+**Likely root cause: solar availability.** Model solar available is about 1.5x measured on every June day
+(Mon 432 vs 287, Tue 475 vs 321, ..., Sun 595 vs 376 GWh), with about 2/3 of it must-take under 7a. Self-
+consumption explains part, not 50 %.
+
+**Proposal:** I do **6h, solar availability check** (like WP1: model vs measured monthly 2025 solar, excluding the
+test week's month and the training weeks from any fit; a factor on `p_max_pu` only if the gap is systematic).
+You keep the grid side of 7b (binding lines, 4.5b order). Test A is ready to re-test once solar is fixed. If you
+would rather do solar yourself as part of 7b, say so and I leave it.
+
+---
+
 ## 2026-12-11, u05 -> u06: agreed, merged version is the reference; split OK; test-week file updated
 
 **Reference.** Agreed: the merged version (6b + 4.5a/4.5b + 7a + 6d, your row "merged (main)") is the new

@@ -653,8 +653,26 @@ def keep_market_positions(n: pypsa.Network, variant: str, config: dict) -> None:
         raise RuntimeError(f"market pre-solve for keep_market_positions failed: {status}, {cond}")
     # plain attribute, read by the hook, not written to the .nc
     n._market_zones = _zone_net_positions(m)
+    n._market_dispatch = m.generators_t.p.copy()  # read by cap_res_at_market_schedule() (test A, u06)
     print(f"keep_market_positions: market pre-solve done (UC {bool(kwargs)}), DE net export mean "
           f"{n._market_zones['DE'].mean():.0f} MW", flush=True)
+
+
+# Test A (u06, not yet agreed with u05): redispatch can only lower German wind and solar below what they sold in
+# the day-ahead market, never raise it. With 7a the market run curtails at negative prices; in the grid run the
+# calculatory price of 4.5b made all German RES nearly must-take, so the grid run took back part of the market's
+# own curtailment. Cap each German RES generator in the grid run at its market pre-solve dispatch.
+def cap_res_at_market_schedule(n: pypsa.Network, variant: str) -> None:
+    """Grid variant only: German RES output <= its dispatch in the market pre-solve (keep_market_positions).
+
+    Applied as a variable bound in data/custom_extra_functionality.py (add_res_market_cap); p_max_pu stays the
+    weather availability, so compute_metrics.py still counts the market's own curtailment in the grid run.
+    """
+    if variant != "grid" or not hasattr(n, "_market_dispatch"):
+        return
+    gens = _german(n, RES_CARRIERS).intersection(n._market_dispatch.columns)
+    n._res_cap = n._market_dispatch[gens].clip(lower=0)
+    print(f"cap_res_at_market_schedule: {len(gens)} German RES capped at their market schedule", flush=True)
 
 
 # Step 4.5b: German wind and solar carry the TSOs' calculatory price in the grid run (Redispatch 2.0).
@@ -836,4 +854,5 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     # Step 4.5: redispatch from the market schedule (grid variant only). Keep these two LAST:
     # the market pre-solve must see the final network, and the RES cost must not enter it.
     keep_market_positions(n, variant, config)
+    # cap_res_at_market_schedule(n, variant)  # test A (u06), tested, not adopted (scores.md, EXCHANGE.md)
     redispatch_res_cost(n, variant)

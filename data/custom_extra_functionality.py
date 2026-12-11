@@ -72,6 +72,7 @@ def custom_extra_functionality(n, snapshots, snakemake):
     add_border_limits(n, m)
     add_reservoir_min_end_soc(n, m, snapshots)
     add_market_positions(n, m, snapshots)
+    add_res_market_cap(n, m, snapshots)  # test A (u06); no-op unless calibrate() sets n._res_cap
 
 
 # Core flow-based bidding zones that DE-LU trades with over AC lines; DK and CH are outside Core and keep
@@ -188,3 +189,21 @@ def add_market_positions(n, m, snapshots):
         m.objective = m.objective + MARKET_POSITION_SLACK_COST * (up.sum() + dn.sum())
         zones.append(zone)
     print(f"market net position pinned (soft) for zones {zones}", flush=True)
+
+
+def add_res_market_cap(n, m, snapshots):
+    """Test A (u06): in the grid run, German RES may not produce more than they sold in the market pre-solve.
+
+    The cap comes from calibrate() (cap_res_at_market_schedule) as the plain attribute n._res_cap (MW).
+    Set as an upper variable bound, no extra rows.
+    """
+    cap = getattr(n, "_res_cap", None)
+    if cap is None:
+        return
+    var = m.variables["Generator-p"]
+    names = [g for g in cap.columns if g in var.indexes["name"]]
+    cur = var.upper
+    new = xr.DataArray(cap.loc[snapshots, names].values, coords={"snapshot": snapshots, "name": names},
+                       dims=["snapshot", "name"]).reindex_like(cur)
+    var.upper = xr.where(new.isnull(), cur, np.minimum(cur, new)).transpose(*cur.dims)
+    print(f"add_res_market_cap: {len(names)} German RES bounded by the market schedule", flush=True)
