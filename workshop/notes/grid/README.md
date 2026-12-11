@@ -49,3 +49,27 @@ Curtailment, model vs observed (GWh); daily values Mon–Sun:
   curtailment. It should only go in after the exchange is fixed (neighbour nuclear must-run and border
   limits, agent `exchange`), then be re-tested. The slack cost could then become a countertrading cost
   (cross-border redispatch is possible in reality, at a price) rather than a penalty.
+
+## WP4.5a prototype results on the Nordic reference 4n (2026-12-11)
+Re-solve of the grid variant only (`run_proto.py`, `WP45_MODE=border|net|zones`), scored against the 4n market run.
+Figure: `wp45.png` (`plot_wp45.py`). Scores per mode in `proto/de-backcast-2025-nordic/<mode>/scores_*.csv`.
+
+| mode | what is pinned (soft, 1000 EUR/MWh slack) | Jan GWh (daily MAE, corr) | Jun GWh (daily MAE, corr) | slack Jan / Jun GWh |
+|---|---|---|---|---|
+| reference 4n | nothing | 4 (45.4, 0.44) | 422 (28.4, 0.55) | – |
+| border | DE-LU flow to each neighbour | 617 (42.7, 0.86) | 1205 (139.3, 0.51) | 106 / 922 |
+| net | DE-LU net position only | 4 (45.3, 0.53) | 211 (18.4, 0.56) | 0 / 39 |
+| zones | net position of every zone (DE+LU one zone) | 556 (33.6, 0.85) | 1263 (147.6, 0.71) | 139 / 1236 |
+| observed | | 322 | 230 | |
+
+Reading:
+- `net` lets the grid run redispatch plants in the neighbours (cross-border redispatch), so the German
+  congestion is solved abroad; January stays empty. Its good June score is luck of that freedom, not a mechanism.
+- `zones` is the physically right rule (redispatch is national, every zone keeps its market position, flows
+  per border follow physics). It hits the January storm pattern (corr 0.85) but overshoots both weeks.
+- In June the market's net positions cannot be carried by the grid at all (slack 1236 GWh): the market run
+  exports up to 36 GW at noon (measured max ~15 GW, `workshop/notes/price/exports.md`). Pinning a wrong
+  schedule amplifies its error.
+
+Decision: not adopted yet. First make the market's trade realistic (reservoir water values, neighbour nuclear
+must-run, efficiency spread abroad: exports.md causes 1-3), then re-run `zones`.

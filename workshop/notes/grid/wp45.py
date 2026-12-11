@@ -49,6 +49,50 @@ def border_exchange(n: pypsa.Network) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+def zone_net_positions(n: pypsa.Network) -> pd.DataFrame:
+    """Net export of every zone (country; DE and LU as one zone "DE"), MW, from a solved network."""
+    z = n.buses.country.replace({"LU": "DE"})
+    out = {}
+    for comp in ("Line", "Link"):
+        df = n.static(comp)
+        z0, z1 = df.bus0.map(z), df.bus1.map(z)
+        cross = df.index[z0 != z1]
+        flows = n.dynamic(comp)["p0"].reindex(columns=cross).fillna(0)
+        for zone in sorted(set(z0[cross]) | set(z1[cross])):
+            o = cross[z0[cross] == zone]
+            i = cross[z1[cross] == zone]
+            out[zone] = out.get(zone, 0) + flows[o].sum(axis=1) - flows[i].sum(axis=1)
+    return pd.DataFrame(out)
+
+
+def add_zone_positions(n: pypsa.Network, snapshots, target: pd.DataFrame) -> list:
+    """Soft constraint: every zone's net export in the grid run equals its market net position."""
+    import xarray as xr
+
+    m = n.model
+    z = n.buses.country.replace({"LU": "DE"})
+    slack_terms = []
+    for zone in target.columns:
+        expr = 0
+        for comp, var in (("Line", "Line-s"), ("Link", "Link-p")):
+            df = n.static(comp)
+            z0, z1 = df.bus0.map(z), df.bus1.map(z)
+            o = list(df.index[(z0 == zone) & (z1 != zone)])
+            i = list(df.index[(z1 == zone) & (z0 != zone)])
+            if o:
+                expr = expr + m.variables[var].sel(name=o).sum("name")
+            if i:
+                expr = expr - m.variables[var].sel(name=i).sum("name")
+        if isinstance(expr, int):
+            continue
+        tgt = xr.DataArray(target[zone].reindex(snapshots).values, coords={"snapshot": snapshots})
+        up = m.add_variables(lower=0, coords=[snapshots], name=f"trade-slack-up-zone-{zone}")
+        dn = m.add_variables(lower=0, coords=[snapshots], name=f"trade-slack-dn-zone-{zone}")
+        m.add_constraints(expr + up - dn == tgt, name=f"market-position-{zone}")
+        slack_terms += [up.sum(), dn.sum()]
+    return slack_terms
+
+
 def keep_market_trade(n: pypsa.Network, variant: str, config: dict) -> None:
     """Grid variant only: solve the market version and remember its border exchange on n."""
     if variant != "grid":
@@ -70,6 +114,7 @@ def keep_market_trade(n: pypsa.Network, variant: str, config: dict) -> None:
     if status != "ok":
         raise RuntimeError(f"market pre-solve for keep_market_trade failed: {status}, {cond}")
     target = border_exchange(m)
+    n._market_zones = zone_net_positions(m)  # used in mode "zones"
     n._market_trade = target  # plain attribute: read by add_market_trade(), not written to the .nc
     print(f"keep_market_trade: DE-LU net export from market pre-solve, mean {target.sum(axis=1).mean():.0f} MW, "
           f"per border {target.mean().round(0).to_dict()}", flush=True)
@@ -84,8 +129,16 @@ def add_market_trade(n: pypsa.Network, snapshots) -> None:
 
     m = n.model
     c = n.buses.country
+    if list(target.columns) == ["zones"]:
+        for t in add_zone_positions(n, snapshots, n._market_zones):
+            m.objective = m.objective + TRADE_SLACK_COST * t
+        print(f"market net position pinned for zones {list(n._market_zones.columns)}", flush=True)
+        return
     slack_terms = []
-    for nb in target.columns:
+    net_only = list(target.columns) == ["net"]
+    borders = sorted(set(c) - set(DE_LU)) if net_only else list(target.columns)
+    total = 0
+    for nb in borders:
         expr = 0
         for comp, var in (("Line", "Line-s"), ("Link", "Link-p")):
             df = n.static(comp)
@@ -98,10 +151,19 @@ def add_market_trade(n: pypsa.Network, snapshots) -> None:
                 expr = expr - m.variables[var].sel(name=i).sum("name")
         if isinstance(expr, int):
             continue
+        if net_only:
+            total = total + expr
+            continue
         tgt = xr.DataArray(target[nb].reindex(snapshots).values, coords={"snapshot": snapshots})
         up = m.add_variables(lower=0, coords=[snapshots], name=f"trade-slack-up-{nb}")
         dn = m.add_variables(lower=0, coords=[snapshots], name=f"trade-slack-dn-{nb}")
         m.add_constraints(expr + up - dn == tgt, name=f"market-trade-{nb}")
+        slack_terms += [up.sum(), dn.sum()]
+    if net_only:
+        tgt = xr.DataArray(target["net"].reindex(snapshots).values, coords={"snapshot": snapshots})
+        up = m.add_variables(lower=0, coords=[snapshots], name="trade-slack-up-net")
+        dn = m.add_variables(lower=0, coords=[snapshots], name="trade-slack-dn-net")
+        m.add_constraints(total + up - dn == tgt, name="market-trade-net")
         slack_terms += [up.sum(), dn.sum()]
     for t in slack_terms:
         m.objective = m.objective + TRADE_SLACK_COST * t

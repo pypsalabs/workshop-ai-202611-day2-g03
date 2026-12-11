@@ -6,6 +6,7 @@ usage (from repo root, through the queue lock):
       <monday> <configfile> [<configfile> ...]
 """
 
+import os
 import sys
 from pathlib import Path
 
@@ -25,7 +26,7 @@ week, configfiles = sys.argv[1], sys.argv[2:]
 sm = mock_snakemake("solve_week", week=week, variant="grid", configfiles=configfiles)
 cfg, p = sm.config, sm.params
 res = Path(sm.output.network).parent.parent.parent  # results/<run>/backcast
-out = Path(f"workshop/notes/grid/proto/{cfg['run']['name']}")
+out = Path(f"workshop/notes/grid/proto/{cfg['run']['name']}") / os.environ.get("WP45_MODE", "border")
 out.mkdir(parents=True, exist_ok=True)
 
 n = pypsa.Network(sm.input.network)
@@ -33,6 +34,11 @@ cut_week(n, week, p.lead_in_days, p.timezone)
 prepare_dispatch(n, p.load_shedding_cost)
 load_function(sm.input.calibration, "calibrate")(n, "grid", cfg)
 wp45.keep_market_trade(n, "grid", cfg)
+MODE = os.environ.get("WP45_MODE", "border")  # "border": per neighbour; "net": DE-LU net position only
+if MODE == "net":
+    n._market_trade = n._market_trade.sum(axis=1).to_frame("net")
+elif MODE == "zones":
+    n._market_trade = pd.DataFrame(columns=["zones"])
 drop_unused(n)
 hook = load_function(sm.input.custom_extra_functionality, "custom_extra_functionality")
 
@@ -51,6 +57,8 @@ slack = [v for v in n.model.variables if v.startswith("trade-slack")]
 print("trade slack GWh:", round(sum(float(n.model.variables[v].solution.sum()) for v in slack) / 1e3, 2))
 target = n._market_trade
 del n._market_trade
+if hasattr(n, "_market_zones"):
+    del n._market_zones
 n.export_to_netcdf(out / f"solved_grid_{week}.nc")
 
 market = pypsa.Network(res / f"weeks/{week}/solved_market.nc")
