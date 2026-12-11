@@ -517,6 +517,75 @@ def chp_gas_floor(n: pypsa.Network) -> None:
     print(f"Gas CHP floor in DE: {floor_mw.min() / 1e3:.1f}-{floor_mw.max() / 1e3:.1f} GW", flush=True)
 
 
+# Step 6c: unit commitment of German lignite, hard coal and CCGT (linearised, solved as an LP).
+# Without it a plant can drop from full load to zero in one hour at no cost, so the night price can never fall
+# below the short-run cost of the marginal thermal unit, and the evening needs no start-ups. Parameters from
+# PyPSA-Eur's own table data/unit_commitment.csv (minimum load, minimum up/down time, start-up cost per MW),
+# not fitted to the training weeks. Its ramp limits are left out: the start-up ramp of lignite (0.4) is below
+# its minimum load (0.5), so a unit could never start, and hourly steps make ramps a minor effect.
+# The solve passes linearized_unit_commitment (solving: options:, true in config.default.yaml) to n.optimize().
+UC_CARRIERS = ["lignite", "coal", "CCGT"]
+UC_TABLE = Path(__file__).parents[1] / "data/unit_commitment.csv"
+UC_ATTRS = ["p_min_pu", "min_up_time", "min_down_time", "start_up_cost"]
+
+
+def unit_commitment(n: pypsa.Network) -> None:
+    """Split German lignite, coal and CCGT into a fixed must-run part and a committable rest.
+
+    With committable=True, p_min_pu means "minimum load while on", so the must-run floors of steps 3a/6b
+    would be lost. The floor (p_min_pu as set before) goes to a new generator "<name> must-run" that runs at
+    exactly the floor. The rest becomes committable. Availability (p_max_pu as set before) is read as the share
+    of units on the market, so it lowers p_nom of the committable part instead of each unit's output; otherwise
+    gas (availability 0.49) could never run above its minimum load (0.45).
+    """
+    uc = pd.read_csv(UC_TABLE, index_col=0)
+    g = n.generators
+    gens = _german(n, UC_CARRIERS)
+    gens = gens[(g.loc[gens, "p_nom"] > 0).values]
+    if gens.empty:
+        return
+    pmax = n.get_switchable_as_dense("Generator", "p_max_pu")[gens]
+    pmin = n.get_switchable_as_dense("Generator", "p_min_pu")[gens]
+    mc = n.get_switchable_as_dense("Generator", "marginal_cost")[gens]
+    p_nom = g.loc[gens, "p_nom"]
+
+    floor_mw = pmin * p_nom                      # must-run output, MW
+    free_mw = ((pmax - pmin) * p_nom).clip(lower=0)  # what the committable part may deliver, MW
+    mr = gens[(floor_mw.max() > 1).values]
+    uc_nom = free_mw.max()
+    on = gens[(uc_nom > 1).values]
+
+    # must-run part, output fixed at the floor
+    if len(mr):
+        mr_nom = floor_mw[mr].max()
+        new = mr + " must-run"
+        static = g.loc[mr].drop(columns=["p_nom", "p_min_pu", "p_max_pu", "marginal_cost"]).copy()
+        static.index = new
+        n.add("Generator", new, p_nom=mr_nom.values, **{c: static[c].values for c in
+                                                        ["bus", "carrier", "efficiency"] if c in static})
+        fixed = (floor_mw[mr] / mr_nom).set_axis(new, axis=1)
+        n.generators_t.p_min_pu = pd.concat([n.generators_t.p_min_pu, fixed], axis=1)
+        n.generators_t.p_max_pu = pd.concat([n.generators_t.p_max_pu, fixed], axis=1)
+        n.generators_t.marginal_cost = pd.concat([n.generators_t.marginal_cost, mc[mr].set_axis(new, axis=1)],
+                                                 axis=1)
+
+    # committable rest
+    for attr in ("p_min_pu", "p_max_pu"):
+        df = getattr(n.generators_t, attr)
+        setattr(n.generators_t, attr, df.drop(columns=gens, errors="ignore"))
+    n.generators_t.p_max_pu = pd.concat([n.generators_t.p_max_pu, free_mw[on] / uc_nom[on]], axis=1)
+    off = gens.difference(on)  # nothing left above the floor: no committable part
+    n.generators.loc[off, "p_max_pu"] = 0.0
+    carrier = g.loc[on, "carrier"]
+    n.generators.loc[on, "p_nom"] = uc_nom[on]
+    n.generators.loc[on, "committable"] = True
+    for attr in UC_ATTRS:
+        val = carrier.map(uc.loc[attr]).astype(float)
+        n.generators.loc[on, attr] = val * uc_nom[on] if attr == "start_up_cost" else val
+    print(f"Unit commitment: {len(on)} German units committable ({uc_nom[on].sum() / 1e3:.1f} GW), "
+          f"{len(mr)} must-run parts ({floor_mw[mr].max().sum() / 1e3:.1f} GW peak)", flush=True)
+
+
 def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     """
     Adjust the network before it is solved.
@@ -555,3 +624,4 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     # Step 6: German thermal must-run
     waste_must_run(n)
     chp_gas_floor(n)
+    # unit_commitment(n)  # step 6c, tested, not adopted (scores.md); if used: last, it reads the floors above

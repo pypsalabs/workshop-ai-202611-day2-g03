@@ -24,6 +24,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 5f | **5c without the onshore curve** (offshore curve and relocation kept) | onshore curve worse in both weeks (agreed rule); fitted on measured output, which lacks DSO curtailment and negative-price reductions in strong wind, so it removed the peaks the model must curtail | 17.1 (+4.5) | 33.9 (85 / 322) | 19.6 (−12.5) | 18.7 (154 / 230) |
 | 6a | 5f + German waste incineration as must-run (`waste_must_run()`): cap 1.16 GW, monthly floor 0.52-1.03 GW from 2024 | waste plants burn what is delivered regardless of price (2024 flat at 1.04 GW); as built 3.1 GW at 114 EUR/MWh, June 0.1 GW; same rule as 3a | 16.8 (+4.3) | 33.3 (89 / 322) | 20.0 (−13.4) | 18.9 (158 / 230) |
 | 6b | 6a + German gas CHP floor by daily temperature instead of a flat monthly P5 (`chp_gas_floor()`): 1.16 + 0.193 x HDD GW | heat-led CHP follows heat demand; 2024 daily minimum of gas output vs HDD, 10th-percentile quantile regression, temperature from the model's weather (workshop/notes/chp/) | 17.1 (+4.3) | 33.7 (86 / 322) | 20.0 (−13.3) | 18.9 (159 / 230) |
+| 6c | *tested, not adopted:* 6b + linearised unit commitment of German lignite, coal, CCGT (`unit_commitment()`, call commented out): must-run part fixed at the floor, rest committable with data/unit_commitment.csv (min load, min up/down, start-up cost; no ramps) | without start-up costs night prices cannot fall below the cost of the marginal thermal unit | 16.8 (+4.1) | 33.3 (89 / 322) | 19.9 (−13.3) | 19.2 (145 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -111,3 +112,11 @@ Notes on step 6b (2026-12-11, u06): rule fixed before the run (workshop/notes/ch
 (January 3.3 vs 8.0 GW measured) lies above the floor, so the floor is not the lever. Kept as structural
 (it matters in a cold week; for mid-September it gives 1.2 GW vs 1.5 GW from 3a). Steps 6a and 6b together:
 Jan price 17.1 -> 17.1, Jun 19.6 -> 20.0; curtailment 33.9 -> 33.7 and 18.7 -> 18.9.
+
+Notes on step 6c (2026-12-11, u06, not adopted): figure workshop/notes/steps/6c-unit-commitment/compare_6b_6c.png.
+Prices by time of day unchanged (January night 83 vs 84 in 6b, observed 64). Unit commitment only removes short
+lignite dips and spikes; imports take their place, so the price set abroad stays. Run time three times as long
+(6 instead of 2 min for both weeks). Lignite behaves like a switch between its floor (3 GW) and its availability
+(14.1 GW): too high in January (measured 10-12 GW), at the floor in June when the model price is too low. The
+floors match the measured week minima (3.1 / 2.5 GW). `solve_week.py` passes `linearized_unit_commitment`; without
+committable generators that does nothing.

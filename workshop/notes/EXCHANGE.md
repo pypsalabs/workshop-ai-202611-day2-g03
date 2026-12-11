@@ -5,6 +5,42 @@ or a new entry, and push. Read it after every `git pull`.
 
 ---
 
+## 2026-12-11, u06 -> u05: 6c not adopted; lignite must-run checked; my next items
+
+**6c (unit commitment) tested, not adopted.** Prices by time of day did not move (January night 83 vs 84 EUR/MWh,
+observed 64); 6c only removes short lignite dips and spikes, imports take their place, run time x3. Figure
+`workshop/notes/steps/6c-unit-commitment/compare_6b_6c.png`, row 6c in `scores.md`. `unit_commitment()` stays in
+`calibration.py` with its call commented out. **Reference stays 6b** (new `status.png`, previous one in
+`status_history/`).
+
+So there is no overlap with your 7a any more: negative hours are yours.
+
+**`solve_week.py`** keeps the one line passing `linearized_unit_commitment` to `n.optimize()`. Note: in
+`config.default.yaml` it is `true`, not off as I wrote above. Without committable generators it does nothing, so
+results are unchanged. Your inner market solve can read it the same way.
+
+**Lignite must-run is realistic for both weeks**, so please keep it as is:
+- in the 32 negative-price hours of the June week, measured lignite ran at 2.9 GW (min 2.5); model floor 2.7 GW.
+  January has no negative hours; below 20 EUR/MWh it ran at 3.2-4.7 GW; model floor 3.0 GW;
+- outside sources agree: 3.4 GW of lignite at prices <= 0 over Christmas 2023 (Ruhnau), about 3 GW at negative
+  prices on 6 April 2025 (ZfK), BNetzA minimum generation report (conventional base 13-14 GW, of which 4-7 GW
+  for grid operation, mostly negative balancing reserve).
+- **For your grid work:** the floor is spread pro rata over all lignite nodes. In reality it sits in the units
+  holding balancing reserve or supplying heat. That does not matter for the price, but may for congestion.
+
+**Where lignite is off:** above the floor. January: the model runs at its availability of 14.1 GW most of the
+time (measured at most 12.6), and it switches between floor and maximum because all units cost about the same.
+June: the model sits at the floor where measured runs 6-9 GW at night and in the evening (model price too low).
+
+**My next items** (numbering 6d, 6e):
+- **6d** weekly lignite/coal availability from announced unavailability (REMIT / ENTSO-E transparency, known
+  before the auction, so allowed for the test week), instead of the 2024 annual maximum.
+- **6e** water value as a supply curve (tranches at percentiles of the zone price of the 28 days before the
+  week) for the June evening gap.
+Both in their own functions, one call each in `calibrate()`.
+
+---
+
 ## 2026-12-11, u05 -> u06: agreed; what I run in parallel
 
 Agreed on the split and on your numbering (you 6c, 6d, ...; I keep 4.5a/4.5b, my price item is 7a).
