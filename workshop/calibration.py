@@ -18,9 +18,11 @@ into a config file instead; see workshop/BACKCAST.md.
 
 Sections (one helper per work package, see workshop/PLAN.md):
 - WP1 wind: offshore capacity to the real farm clusters, wind availability curves.
+- WP2 fuel and CO2 prices: monthly 2025 market prices instead of flat defaults.
 """
 
 import numpy as np
+import pandas as pd
 import pypsa
 
 # ---------------------------------------------------------------------------------------------------
@@ -81,6 +83,83 @@ def wind_availability(n: pypsa.Network) -> None:
     pm[off] = ymax * np.tanh(a * pm[off].clip(lower=0) / ymax)
 
 
+# ---------------------------------------------------------------------------------------------------
+# WP2 fuel and CO2 prices
+# ---------------------------------------------------------------------------------------------------
+
+# Monthly market prices of 2025, nominal. Fuel and CO2 prices are known before the day-ahead auction,
+# so they may be used for any week (AGENTS.md). Sources:
+# - gas (TTF, USD/MMBtu), coal (South African, USD/t), Brent (USD/bbl): World Bank Pink Sheet,
+#   data/worldbank_commodity_prices/archive/jan-2026/CMO-Historical-Data-Monthly.xlsx; the same series
+#   PyPSA-Eur's dynamic_fuel_price uses (scripts/build_monthly_prices.py).
+# - USD per EUR: ECB monthly average reference rate (EXR.M.USD.EUR.SP00.A).
+# - EUA (EUR/t): mean of the EU ETS primary auctions of the month,
+#   data/instrat_co2_prices/primary/unknown/prices_eu_ets_all.csv.
+# month: (gas USD/MMBtu, coal USD/t, Brent USD/bbl, USD per EUR, EUA EUR/t)
+MARKET_PRICES_2025 = {
+    1: (14.664, 103.28, 79.206, 1.0354, 75.90),
+    2: (15.341, 100.41, 75.157, 1.0413, 75.72),
+    3: (13.235, 97.99, 72.574, 1.0807, 68.76),
+    4: (11.590, 95.56, 67.745, 1.1214, 64.21),
+    5: (11.663, 94.33, 64.206, 1.1278, 70.52),
+    6: (12.367, 93.78, 71.450, 1.1516, 72.12),
+    7: (11.621, 93.64, 70.951, 1.1677, 69.99),
+    8: (11.148, 93.29, 68.203, 1.1631, 70.96),
+    9: (11.116, 92.27, 67.951, 1.1732, 75.46),
+    10: (10.888, 91.58, 64.651, 1.1630, 77.92),
+    11: (10.420, 91.55, 63.609, 1.1560, 80.70),
+    12: (9.483, 90.88, 62.720, 1.1709, 82.74),
+}
+# Unit conversions as in scripts/build_monthly_prices.py.
+MMBTU_PER_MWH, T_COAL_PER_MWH, BBL_PER_MWH = 3.41214, 0.1433, 0.5883
+# What the baseline marginal costs contain, EUR/MWh_th and EUR/t
+# (resources/de-backcast-2025/costs_2025_processed.csv, costs: emission_prices in the config).
+BASE_FUEL = {"gas": 42.9003, "coal": 7.8202, "oil": 43.0008}
+FUEL_OF_CARRIER = {"CCGT": "gas", "OCGT": "gas", "coal": "coal", "oil": "oil"}  # lignite: no market price
+
+
+def monthly_fuel_prices() -> pd.DataFrame:
+    """Fuel prices in EUR/MWh_th and CO2 price in EUR/t, by month of 2025."""
+    p = pd.DataFrame(MARKET_PRICES_2025, index=["gas", "coal", "oil", "usd_per_eur", "co2"]).T
+    return pd.DataFrame({
+        "gas": p.gas * MMBTU_PER_MWH / p.usd_per_eur,
+        "coal": p.coal * T_COAL_PER_MWH / p.usd_per_eur,
+        "oil": p.oil * BBL_PER_MWH / p.usd_per_eur,
+        "co2": p.co2,
+    })
+
+
+def fuel_prices(n: pypsa.Network, config: dict) -> None:
+    """Replace the flat fuel and CO2 prices in all generators' marginal costs by the monthly 2025 prices.
+
+    Applies to every country (fuel and CO2 are traded Europe-wide). Each hour gets the prices of its month,
+    so a week that spans two months is handled; the marginal cost becomes time-varying.
+    """
+    base_co2 = config["costs"]["emission_prices"]["co2"][2025]
+    prices = monthly_fuel_prices().reindex(n.snapshots.month)
+    prices.index = n.snapshots
+
+    g = n.generators
+    eff = g.efficiency
+    co2 = g.carrier.map(n.carriers.co2_emissions).fillna(0.0)
+    fuel = g.carrier.map(FUEL_OF_CARRIER)
+    affected = g.index[(co2 > 0) | fuel.notna()]
+
+    delta = pd.DataFrame(0.0, index=n.snapshots, columns=affected)
+    for gen in affected:
+        d = (prices.co2 - base_co2) * co2[gen]
+        if pd.notna(fuel[gen]):
+            d = d + prices[fuel[gen]] - BASE_FUEL[fuel[gen]]
+        delta[gen] = d / eff[gen]
+
+    mc_t = n.generators_t.marginal_cost
+    static = g.loc[affected.difference(mc_t.columns), "marginal_cost"]
+    new = delta.add(static, axis=1)
+    old = affected.intersection(mc_t.columns)
+    new[old] = mc_t[old] + delta[old]
+    n.generators_t.marginal_cost = pd.concat([mc_t.drop(columns=old), new], axis=1)
+
+
 def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     """
     Adjust the network before it is solved.
@@ -98,3 +177,6 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     # WP1 wind
     relocate_offshore(n)
     wind_availability(n)
+
+    # WP2 fuel and CO2 prices
+    fuel_prices(n, config)
