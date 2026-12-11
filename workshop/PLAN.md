@@ -46,6 +46,10 @@ Each package has a reason that holds for the whole year. For each one: apply it,
 - Use actual 2025 prices. Monthly gas prices (TTF, about 36–40 EUR/MWh_th rather than 42.9), coal (API2), and the monthly EUA price rather than a flat 74.
 - Either use monthly values in `calibrate()` keyed on the week's month (they are known before the auction, so allowed), or set `conventional: dynamic_fuel_price: true` (about 3 min).
 
+**Status of WP2 (decided 2026-12-11): kept,** together with WP1 as the new reference model. Code: `fuel_prices()` in `calibrate()`, scores in `workshop/notes/scores.md` (step 2).
+- Monthly 2025 prices in nominal EUR, per hour by its month, all countries: TTF, South African coal and Brent (World Bank, in `data/`), ECB USD/EUR, EUA monthly mean of the primary auctions. Not `dynamic_fuel_price`: it deflates to EUR 2020 and smooths over a centred 6-month window, which would pull October–December into September.
+- June price bias goes to about 0 (−1.5 → +0.1). January is now 19 EUR/MWh too high (bias +7.4 → +19.1). Gas really was that expensive in January (48 EUR/MWh_th), so the gap points to missing cheap supply in the model: imports, lignite availability (flat at about 10 GW in the model), lignite costlier than coal (114 vs 108 EUR/MWh), plant efficiencies. That is WP3, not a reason to change the fuel prices.
+
 ### WP3. Price shape: peaks and negative prices
 - **Negative prices:** renewables under the market premium (EEG) bid below zero. Plausible fixes are a negative marginal cost for subsidised wind and solar, and must-run or minimum output for CHP, biomass and lignite (`p_min_pu`). These are what make the price go negative in surplus hours.
 - **Evening peaks:** thermal plants are 100% available with no start-up costs. Ideas:
