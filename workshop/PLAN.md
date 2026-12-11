@@ -58,10 +58,10 @@ Each package has a reason that holds for the whole year. For each one: apply it,
 
 Results are in `results/de-backcast-2025-nordic/`. The old reference `de-backcast-2025` stays for comparison. `-c2` because the Nordic build needs more memory.
 
-**State 2026-12-11, 11:40: reference = step 5c** (4n + 5a Alpine/French reservoir water value + 5b neighbour
-nuclear availability and must-run from 2024 + 5c DK/CH border trade limits). Scores in `workshop/notes/scores.md`:
-Jan price MAE 23.0 (bias +11.3), curtailment MAE 45.3 (5 / 322 GWh); Jun price MAE 20.6 (bias −13.0), curtailment
-MAE 20.0 (153 / 230 GWh). Status plot `workshop/notes/status.png`.
+**State 2026-12-11, 11:50: reference = step 5f** (4n + 5a Alpine/French reservoir water value + 5b neighbour
+nuclear availability and must-run from 2024 + 5c DK/CH border trade limits + 5f onshore wind curve dropped).
+Scores in `workshop/notes/scores.md`: Jan price MAE 17.1 (bias +4.5), curtailment MAE 33.9 (85 / 322 GWh); Jun
+price MAE 19.6 (bias −12.5), curtailment MAE 18.7 (154 / 230 GWh). Status plot `workshop/notes/status.png`.
 
 Open, in order of expected effect:
 1. **WP4.5a `zones`** (grid run keeps every zone's market net position) fixes January curtailment (MAE 45 -> 25,
@@ -78,7 +78,8 @@ Open, in order of expected effect:
    faithful version.
 4. **Negative prices** (0 vs 32 hours in June): the market run now sheds 404 GWh in June itself, so the price sits at
    0; negative values need negative bids of EEG direct-marketed plants.
-5. WP1 re-test (with / without the wind curves), then the test week run and hand-in.
+5. ~~WP1 re-test~~ done (step 5f): onshore curve dropped, offshore curve and relocation kept. Then the test week
+   run and hand-in.
 
 ### WP3. Price shape: peaks and negative prices
 - **Negative prices:** renewables under the market premium (EEG) bid below zero. Plausible fixes are a negative marginal cost for subsidised wind and solar, and must-run or minimum output for CHP, biomass and lignite (`p_min_pu`). These are what make the price go negative in surplus hours.

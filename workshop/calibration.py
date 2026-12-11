@@ -101,7 +101,10 @@ def wind_availability(n: pypsa.Network) -> None:
     pm = n.generators_t.p_max_pu
     on = _german(n, ["onwind"]).intersection(pm.columns)
     ymax, c, p = ONWIND_CURVE
-    pm[on] = ymax * (1 - np.exp(-np.power(pm[on].clip(lower=0) / c, p)))
+    # Onshore curve dropped in step 5f (WP1 re-test, rule agreed in PLAN.md): worse in both training weeks.
+    # It was fitted on measured output, which lacks DSO curtailment and reductions at negative prices in
+    # strong-wind hours, so it removed exactly the peaks the model has to curtail. Kept for reference:
+    # pm[on] = ymax * (1 - np.exp(-np.power(pm[on].clip(lower=0) / c, p)))
     off = _german(n, ["offwind-ac", "offwind-dc", "offwind-float"]).intersection(pm.columns)
     a, ymax = OFFWIND_CURVE
     pm[off] = ymax * np.tanh(a * pm[off].clip(lower=0) / ymax)

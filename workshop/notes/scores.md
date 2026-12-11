@@ -19,6 +19,9 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 5c | 5b + trade limits on the non-Core borders DK and CH, both variants (`border_trade_limits()`, `add_border_limits()`) | the model's DE-DK (5.6 GW) and DE-CH (14 GW) lines are physical ratings; the market may trade only the offered capacity, 2024 P99 of the scheduled exchange: DK ±3.4, CH export 1.4 / import 4.0 GW | 23.0 (+11.3) | 45.3 (5 / 322) | 20.6 (−13.0) | 20.0 (153 / 230) |
 | 5d | *tested, not adopted:* 5c + weekly release budget of the water-valued reservoirs (`reservoir_release_budget()`, call commented out) | release at most annual inflow x the window's share of annual demand; a flat water value with a half-full store is an unlimited supply at that price | 27.0 (+16.6) | 45.6 (3 / 322) | 16.6 (−4.2) | 19.9 (146 / 230) |
 | 5e | *tested, not adopted:* 5c + per-border limits also on the Core borders AT, CZ, PL, FR, NL (2024 P99 scheduled exchange), on top of the JAO net position | on the storm days Germany passes Nordic/Danish imports on to AT/CZ/PL (physical 6.7 / 4.5 / 4.8 GW); the net-position limit does not see transit | 19.4 (+6.5) | 45.2 (5 / 322) | 22.5 (−17.0) | 24.9 (158 / 230) |
+| 5f-a | *WP1 re-test:* 5c without both wind curves (relocation kept) | agreed re-test (PLAN.md WP1) | 14.3 (+0.2) | 19.8 (224 / 322) | 20.8 (−14.7) | 22.4 (250 / 230) |
+| 5f-b | *WP1 re-test:* 5c, onshore curve kept, offshore curve off | | 21.7 (+9.6) | 33.9 (85 / 322) | 21.5 (−15.1) | 23.6 (236 / 230) |
+| 5f | **5c without the onshore curve** (offshore curve and relocation kept) | onshore curve worse in both weeks (agreed rule); fitted on measured output, which lacks DSO curtailment and negative-price reductions in strong wind, so it removed the peaks the model must curtail | 17.1 (+4.5) | 33.9 (85 / 322) | 19.6 (−12.5) | 18.7 (154 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -88,3 +91,10 @@ January nights come down (3:00 from 91 to 81 EUR/MWh, observed 58), but June fal
 the reason: the limits are commercial schedules, the model's border lines carry physical flows including loop
 flows, so a per-border commercial limit on physical flows is too tight. 5d and 5e move the two weeks in
 opposite directions; combining them because the errors cancel would be fitting to the two training weeks.
+
+Notes on step 5f (2026-12-11, adopted by the rule agreed for the WP1 re-test, "keep the physical version unless
+clearly worse in both weeks"; the group may revert): the onshore curve was worse in all four scores. Without
+any curve January gets even better (14.3 / 19.8), but June curtailment worse and the offshore curve has its own
+reason (wakes, 0.48 -> 0.32 capacity factor), so it stays. Caveat: the re-test was planned after WP4; WP4.5 is
+not in yet. Choosing among four ablations on two weeks carries some selection risk; the physical argument
+(measured output lacks DSO curtailment) is why the onshore removal is kept, not the score alone.
