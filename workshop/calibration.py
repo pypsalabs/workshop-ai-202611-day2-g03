@@ -676,6 +676,117 @@ def redispatch_res_cost(n: pypsa.Network, variant: str) -> None:
     print(f"redispatch_res_cost: {len(gens)} German RES generators at -{RES_CALCULATORY_PRICE} EUR/MWh "
           f"in the grid run", flush=True)
 
+# ---------------------------------------------------------------------------------------------------
+# Step 7a: bidding of German wind and solar under the EEG. Derivation and sources: workshop/notes/price/negbids.md
+# ---------------------------------------------------------------------------------------------------
+
+# As built, all German wind and solar bid about 0 and are fully curtailable, so the price never goes below 0.
+# Real bids depend on how a plant is paid (fixed before any run, from rules and 2024/2025 statistics, never
+# from the training weeks):
+# - fixed feed-in tariff (small PV < 100 kW): sold by the TSOs, price-independent (-500, the SDAC floor); since
+#   25 Feb 2025 the TSOs offer the remote-controllable part at random limits of -200..-100 (§ 5 EEV): -150.
+# - market premium (Marktpraemie): bid = -(1 - s) x max(0, AW - MW). AW = typical anzulegender Wert of the
+#   cohort, MW = monthly market value of the previous month (published before the auction). s = share of
+#   negative hours that lie in runs long enough to cancel the premium under § 51 EEG (3/4/6-hour rule by
+#   commissioning year; plants before 2016 have no such rule, s = 0; plants since 25 Feb 2025 lose it in every
+#   negative quarter-hour, s = 1). s from the 2024 DE-LU day-ahead prices (457 negative hours).
+# - other direct marketing (PPA, post-EEG) and the rest: about 0 (unchanged).
+# Same bids in both variants: redispatch compensates lost revenue incl. premium (§ 13a EnWG), and small PV
+# under the fixed tariff is distribution-connected and outside the TSOs' redispatch.
+NEG_RUN_SHARE_2024 = {"none": 0.0, "6h": 0.613, "4h": 0.851, "3h": 0.930, "qh": 1.0}
+# (tranche, share of the technology's German capacity, AW in ct/kWh or the fixed-tariff kind, § 51 rule)
+EEG_TRANCHES = {
+    "solar": [
+        ("fixed", 0.48, "fixed", None),            # fixed tariff, not remote-controllable
+        ("fixed-ctrl", 0.16, "fixed-ctrl", None),  # fixed tariff, remote-controllable (>= 25 kW)
+        ("mp-pre2016", 0.056, 12.0, "none"),
+        ("mp-2016", 0.056, 6.5, "6h"),
+        ("mp-2021", 0.046, 6.0, "4h"),
+        ("mp-2023", 0.097, 6.0, "3h"),
+        # rest 0.105: market premium since 25 Feb 2025 (s = 1) and other direct marketing: unchanged
+    ],
+    "onwind": [
+        ("mp-pre2016", 0.32, 8.9, "none"),
+        ("mp-2016", 0.22, 7.8, "6h"),
+        ("mp-2021", 0.066, 6.3, "4h"),
+        ("mp-2023", 0.115, 7.5, "3h"),
+        # rest 0.279: post-EEG / PPA (other direct marketing) and new plants: unchanged
+    ],
+    "offwind": [
+        ("mp-pre2016", 0.30, 15.4, "none"),
+        ("mp-2016", 0.39, 15.4, "6h"),
+        # rest 0.31: zero-subsidy farms (2021+) and other direct marketing: unchanged
+    ],
+}
+EEG_CARRIERS = {"solar": ["solar", "solar-hsat"], "onwind": ["onwind"],
+                "offwind": ["offwind-ac", "offwind-dc", "offwind-float"]}
+FIXED_TARIFF_BID = {"fixed": -500.0, "fixed-ctrl": -150.0}
+EEV_LIMIT_START = pd.Timestamp("2025-02-25")  # Solarspitzengesetz: before, all fixed-tariff volume at -500
+# Monthly market values (Monatsmarktwerte, netztransparenz.de), ct/kWh: (solar, onwind, offwind). Only months up
+# to August 2025; the month of the test week is never used (a week bids with the previous month's value).
+MARKET_VALUE = {
+    "2024-12": (11.171, 7.237, 8.077),
+    "2025-01": (11.511, 8.506, 9.702),
+    "2025-02": (11.099, 11.591, 11.741),
+    "2025-05": (1.997, 6.171, 6.338),
+    "2025-07": (5.923, 8.171, 8.294),
+    "2025-08": (3.832, 6.824, 6.689),
+}
+MARKET_VALUE_2024 = (4.624, 6.293, 6.777)  # annual 2024, fallback for months not in the table
+
+
+def _eeg_bids(snapshots: pd.DatetimeIndex) -> pd.DataFrame:
+    """Bid in EUR/MWh per snapshot and (technology, tranche)."""
+    prev = (snapshots.to_period("M") - 1).astype(str)
+    missing = sorted(set(prev) - set(MARKET_VALUE))
+    if missing:
+        print(f"WARNING eeg_bidding: no market value for {missing}, using the 2024 annual value", flush=True)
+    cols = {}
+    for k, tech in enumerate(EEG_TRANCHES):
+        mw = pd.Series([MARKET_VALUE.get(p, MARKET_VALUE_2024)[k] for p in prev], index=snapshots)
+        for name, _, aw, rule in EEG_TRANCHES[tech]:
+            if aw in FIXED_TARIFF_BID:
+                bid = pd.Series(FIXED_TARIFF_BID[aw], index=snapshots)
+                bid[snapshots < EEV_LIMIT_START] = FIXED_TARIFF_BID["fixed"]
+            else:
+                bid = -(1 - NEG_RUN_SHARE_2024[rule]) * (aw - mw).clip(lower=0) * 10.0
+            cols[(tech, name)] = bid
+    return pd.DataFrame(cols)
+
+
+def eeg_bidding(n: pypsa.Network) -> None:
+    """Split each German wind and solar generator into EEG bid tranches (same carrier, same profile)."""
+    bids = _eeg_bids(n.snapshots)
+    g = n.generators
+    copy_attrs = ["bus", "carrier", "efficiency", "build_year", "lifetime"]
+    report = {}
+    for tech, tranches in EEG_TRANCHES.items():
+        gens = _german(n, EEG_CARRIERS[tech])
+        gens = gens[(g.loc[gens, "p_nom"] > 0).values]
+        if gens.empty:
+            continue
+        base = n.generators.loc[gens].copy()
+        pmax_all = n.get_switchable_as_dense("Generator", "p_max_pu")[gens]
+        rest = 1.0 - sum(t[1] for t in tranches)
+        for name, share, _, _ in tranches:
+            new = pd.Index([f"{gen} eeg-{name}" for gen in gens])
+            bid = bids[(tech, name)]
+            static = bid.nunique() == 1
+            mc = base.marginal_cost.values + (bid.iloc[0] if static else 0.0)
+            kwargs = {a: base[a].values for a in copy_attrs if a in base}
+            n.add("Generator", new, p_nom=base.p_nom.values * share, marginal_cost=mc,
+                  p_max_pu=pmax_all.set_axis(new, axis=1), **kwargs)
+            if not static:
+                mc_t = pd.DataFrame({nm: bid + m for nm, m in zip(new, base.marginal_cost.values)},
+                                    index=n.snapshots)
+                n.generators_t.marginal_cost = pd.concat([n.generators_t.marginal_cost, mc_t], axis=1)
+            report[f"{tech} {name}"] = (round(bid.min(), 1), round(bid.max(), 1))
+        n.generators.loc[gens, "p_nom"] = base.p_nom * rest
+        for attr in ("p_nom_min", "p_nom_max"):
+            fin = np.isfinite(base[attr])
+            n.generators.loc[gens[fin.values], attr] = base.loc[fin, attr] * rest
+    print(f"EEG bids, EUR/MWh (min, max): {report}", flush=True)
+
 
 def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     """
@@ -716,6 +827,9 @@ def calibrate(n: pypsa.Network, variant: str, config: dict) -> None:
     waste_must_run(n)
     chp_gas_floor(n)
     # unit_commitment(n)  # step 6c, tested, not adopted (scores.md); if used: last, it reads the floors above
+
+    # Step 7a: EEG bidding of German wind and solar (negative bids; fixed-tariff PV as must-take)
+    eeg_bidding(n)
 
     # Step 4.5: redispatch from the market schedule (grid variant only). Keep these two LAST:
     # the market pre-solve must see the final network, and the RES cost must not enter it.
