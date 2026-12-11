@@ -28,6 +28,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 7a | 6b + EEG bidding of German wind/solar (`eeg_bidding()`): fixed-tariff PV -500/-150, market-premium cohorts -(1-s)(AW-MW_prev), rest 0 | real bidding under EEG/EEV, shares and rules from 2024/25 statistics (workshop/notes/price/negbids.md) | 17.1 (+4.3) | 34.4 (81 / 322) | 19.9 (−13.4), 11/32 neg h | 24.0 (80 / 230) |
 | 4.5a/b | 6b + grid run keeps every zone's market net position (`keep_market_positions()`, soft, market pre-solved in `calibrate()`) + German RES curtailment at the TSO calculatory price 325.8 EUR/MWh in the grid run only (`redispatch_res_cost()`) | redispatch starts from the market schedule and cannot re-trade across borders; TSOs curtail RES last and pay a published calculatory price (netztransparenz 10/2024-09/2025), rule fixed before the run | 17.1 (+4.3) | 5.3 (347 / 322) | 20.0 (−13.3) | 16.3 (331 / 230) |
 | **6b+4.5+7a** | **4.5a/4.5b and 7a together (state on main, 3daa43a)** | both rules as above; no parameter changed for the combination | **17.1 (+4.3)** | **5.3 (348 / 322)** | **19.9 (−13.4), 11/32 neg h** | **15.9 (321 / 230)** |
+| 6d | 6b + fix of the 3a capacity denominator: each 2024 hour over the capacity installed at that time (end-2023 before the closures of 31 Mar 2024, end-2024 after) instead of the mean of both | the January 2024 peak (18.4 GW still installed) gave lignite 0.946, more than ran in any hour after the closures; now lignite 0.901, coal 0.547, oil 0.318; monthly floors re-derived the same way | 17.3 (+5.0) | 33.9 (84 / 322) | 20.1 (−13.6) | 18.5 (155 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -123,3 +124,10 @@ lignite dips and spikes; imports take their place, so the price set abroad stays
 (14.1 GW): too high in January (measured 10-12 GW), at the floor in June when the model price is too low. The
 floors match the measured week minima (3.1 / 2.5 GW). `solve_week.py` passes `linearized_unit_commitment`; without
 committable generators that does nothing.
+
+Notes on step 6d (2026-12-11, u06): a correction of 3a, not a new assumption (workshop/notes/price/stats_2024.py).
+Lignite availability 14.2 -> 13.5 GW in the model (measured January max 12.6), January lignite 10.1 -> 9.7 GW
+(measured 8.4). Lignite floors: January 0.203 -> 0.185 (3.0 -> 2.8 GW, measured week minimum 3.1), June 0.182 ->
+0.201 (2.7 -> 3.0 GW, measured mean in negative hours 2.9), September 0.209 -> 0.231. Scores move within noise,
+January price bias slightly up (+4.3 -> +5.0: less cheap lignite). Weekly availability from announced
+unavailability (REMIT) still open: needs an ENTSO-E API token.

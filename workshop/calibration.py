@@ -309,23 +309,25 @@ def reservoir_release_budget(n: pypsa.Network) -> None:
 # information): the most each carrier delivered in the 50 hours of highest residual load of 2024 (the
 # Nov/Dec Dunkelflaute, prices up to ~900 EUR/MWh, so every plant on the market ran), over installed.
 # The rest is grid reserve, outages, and industrial plants serving their own site (not in the public load).
-THERMAL_AVAILABILITY_DE = {"lignite": 0.946, "coal": 0.594, "gas": 0.485, "oil": 0.294, "biomass": 0.582}
+# Step 6d (u06): every 2024 hour divided by the capacity installed at that time (end-2023 before the closures of
+# 31 March 2024, end-2024 after); 3a divided by the mean of both (lignite 0.946, coal 0.594, oil 0.294).
+THERMAL_AVAILABILITY_DE = {"lignite": 0.901, "coal": 0.547, "gas": 0.485, "oil": 0.318, "biomass": 0.580}
 # Must-run floor by month, share of installed: 5th percentile of 2024 hourly output in that month
 # (heat-led CHP, industrial, inflexible units, EEG biomass that runs regardless of price).
 # month: (lignite, coal, gas, oil, biomass)
-MUST_RUN_DE = {
-    1: (0.203, 0.105, 0.089, 0.082, 0.463),
-    2: (0.210, 0.101, 0.100, 0.081, 0.465),
-    3: (0.201, 0.069, 0.075, 0.083, 0.466),
-    4: (0.168, 0.050, 0.060, 0.083, 0.422),
-    5: (0.196, 0.021, 0.044, 0.082, 0.414),
-    6: (0.182, 0.028, 0.034, 0.078, 0.404),
-    7: (0.198, 0.018, 0.033, 0.079, 0.394),
-    8: (0.186, 0.020, 0.036, 0.092, 0.387),
-    9: (0.209, 0.055, 0.042, 0.084, 0.405),
-    10: (0.267, 0.057, 0.052, 0.059, 0.430),
-    11: (0.285, 0.117, 0.096, 0.066, 0.454),
-    12: (0.189, 0.097, 0.096, 0.078, 0.463),
+MUST_RUN_DE = {  # step 6d: same capacity fix as above (workshop/notes/price/stats_2024.py)
+    1: (0.185, 0.097, 0.089, 0.076, 0.466),
+    2: (0.192, 0.093, 0.100, 0.076, 0.468),
+    3: (0.184, 0.064, 0.075, 0.077, 0.469),
+    4: (0.186, 0.055, 0.060, 0.090, 0.420),
+    5: (0.217, 0.023, 0.044, 0.088, 0.412),
+    6: (0.201, 0.030, 0.034, 0.085, 0.402),
+    7: (0.219, 0.020, 0.033, 0.086, 0.392),
+    8: (0.206, 0.022, 0.036, 0.099, 0.385),
+    9: (0.231, 0.060, 0.042, 0.091, 0.403),
+    10: (0.295, 0.062, 0.052, 0.064, 0.427),
+    11: (0.315, 0.127, 0.096, 0.071, 0.451),
+    12: (0.209, 0.106, 0.096, 0.084, 0.461),
 }
 GROUP_OF_CARRIER = {"lignite": "lignite", "coal": "coal", "CCGT": "gas", "OCGT": "gas", "oil": "oil",
                     "biomass": "biomass"}

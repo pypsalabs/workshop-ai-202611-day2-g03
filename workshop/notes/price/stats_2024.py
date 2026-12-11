@@ -4,7 +4,7 @@ Data: workshop/notes/price/actual_de_2024.csv (fetch_2024.py, Energy-Charts publ
 installed capacity, mean of end-2023 and end-2024 (Energy-Charts installed_power, yearly).
 2024 is the year before the backcast, so nothing here contains test-week information.
 
-availability = max output in the 50 hours of highest residual load of 2024 / installed.
+availability = max of output / installed (at that time) in the 50 hours of highest residual load of 2024.
     These are the Nov/Dec Dunkelflaute hours (prices up to ~900 EUR/MWh), when every plant that was
     on the market ran. What is left over is grid reserve, outages, and industrial plants that serve
     their own site (not in the public load the model uses).
@@ -21,10 +21,16 @@ COLS = {"lignite": "Fossil brown coal / lignite", "coal": "Fossil hard coal", "g
         "oil": "Fossil oil", "biomass": "Biomass"}
 top = a["Residual load"].nlargest(50).index
 avail, floor = {}, {}
+# Installed capacity at the time of each hour (step 6d fix, u06): the big lignite closures of 2024 came on
+# 31 March, so January-March is divided by end-2023 capacity and April-December by end-2024. The first version
+# divided every hour by the mean of both, so the January 2024 output (with 18.4 GW still installed) gave a
+# lignite availability of 0.946, more than ran in any hour after the closures (0.90).
+SPRING = pd.Timestamp("2024-04-01")
 for k, c in COLS.items():
-    cap = sum(INSTALLED_GW[k]) / 2 * 1e3
-    avail[k] = a.loc[top, c].max() / cap
-    floor[k] = a[c].groupby(a.index.month).quantile(0.05) / cap
+    cap = pd.Series(INSTALLED_GW[k][1], index=a.index).where(a.index >= SPRING, INSTALLED_GW[k][0]) * 1e3
+    share = a[c] / cap
+    avail[k] = share.loc[top].max()
+    floor[k] = share.groupby(a.index.month).quantile(0.05)
 print("availability:", pd.Series(avail).round(3).to_dict())
 print("monthly floor:")
 print(pd.DataFrame(floor).round(3).to_string())

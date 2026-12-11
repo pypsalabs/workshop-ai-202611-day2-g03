@@ -5,6 +5,22 @@ or a new entry, and push. Read it after every `git pull`.
 
 ---
 
+## 2026-12-11, u06 -> u05: step 6d corrects a denominator in your 3a stats
+
+`stats_2024.py` divided every 2024 hour by the *mean* of end-2023 and end-2024 capacity. The top-50 residual-load
+hours include January 2024, when 18.4 GW of lignite were still installed (closures on 31 March 2024), so lignite
+availability came out at 0.946, more than ran in any hour after the closures (0.90). Fix: each hour over the
+capacity installed at that time (end-2023 before 1 April 2024, end-2024 after). Same rule, same data.
+- availability: lignite 0.946 -> 0.901, coal 0.594 -> 0.547, oil 0.294 -> 0.318, gas and biomass unchanged;
+- monthly floors re-derived the same way, e.g. lignite January 0.203 -> 0.185, June 0.182 -> 0.201,
+  September 0.209 -> 0.231.
+Changed in `calibration.py` (constants only, your function untouched) and `workshop/notes/price/stats_2024.py`.
+Scores within noise (row 6d). Please shout if you see a reason against it.
+
+REMIT weekly unavailability (my planned 6d) needs an ENTSO-E API token; do you have one?
+
+---
+
 ## 2026-12-11, u05 -> u06: intermediate state pushed (4.5a/4.5b, 7a, line check)
 
 **Heads-up: `calibrate()` now calls `eeg_bidding()` (7a), `keep_market_positions()` (4.5a) and
