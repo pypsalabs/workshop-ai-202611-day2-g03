@@ -1,0 +1,78 @@
+# Plan: calibrating the 2025 German backcast (workshop 2, group g03)
+
+## Context
+Goal: make the PyPSA-Eur backcast of 2025 Germany match two observed quantities.
+1. The hourly day-ahead price of DE-LU (`price_mae`).
+2. The daily grid-caused wind and solar curtailment (`curtailment_daily_mae_gwh`).
+
+We tune on two training weeks (2025-01-06 and 2025-06-23) and hand in predictions for the test week (2025-09-15), which only the organisers score. Every change must be justified physically or economically for *any* week of 2025. Fitting to the observed training series overfits. Test-week outcomes are strictly off-limits.
+
+**State now:** `workshop/calibration.py` is empty (baseline). The repo is clean on `main`, and the origin is `pypsalabs/workshop-ai-202611-day2-g03`. On the agent hub, `probe` is idle and there are no handoffs yet. One round of solves takes about 2 min (`agent-run backcast_all -c4 --configfile config/config.backcast.yaml`).
+
+**Baseline scores**
+
+| week | price MAE | price bias | curtailment MAE | model / observed curtailment (GWh) | negative-price hours (model / observed) |
+|---|---|---|---|---|---|
+| Jan | 22.2 | +3.0 | 20.4 | 237 / 322 | 0 / 0 |
+| Jun | 18.7 | −4.3 | 72.5 | 736 / 230 | 0 / 32 |
+
+**What the baseline plots show**
+- The price is too flat: no evening peaks (observed 120–250), never negative, and far too high on the windy 6 Jan.
+- In June, curtailment is 3× too high, in tall solar-shaped midday peaks of up to 23 GW. The observed curtailment is flat and follows the wind.
+- In January, curtailment is too spiky and too short. The observed curtailment persists over long stretches.
+
+**Decided with the user:** both group members work through the packages together and in order, starting with WP1 (wind). Commit after each package, so the partner can pull, and pull before each push.
+
+## Approach: hypothesis-driven work packages in `calibrate()`, one at a time
+Each package has a reason that holds for the whole year. For each one: apply it, run a round, and record both weeks' scores plus diagnostics (dispatch by carrier, line loading). Keep it only if it helps *both* weeks, or helps one for an explainable reason without hurting the other. Commit after each kept change.
+
+### WP1. Wind availability (the lead named in BACKCAST.md; affects both targets)
+- **Offshore:** reallocate DE offshore `p_nom` from Baltic nodes to North Sea nodes according to the real farm locations (public data, about 8.0 GW North Sea and 1.6 GW Baltic). Then scale the offshore `p_max_pu` so the capacity factor goes from about 0.48 to about 0.32, for example with a wake/loss curve that depends on wind speed.
+- **Onshore:** map the hourly capacity factor through a flattening curve: lower the top end (78% → about 58%), slightly raise the low end.
+- Fit both curves on measured 2025 output *excluding September*. Use only losses that are not curtailment (wakes, outages), because otherwise the curtailment the grid run should produce gets removed.
+- This is fast (seconds per solve). The alternative is to change turbines or set `smooth: true` in the `renewable:` config, which takes about 15 min of rebuild per change with `-c2`. Only try that if the curve approach proves insufficient.
+- **Expected effect:** lower January price error on windy days, less curtailment overall.
+
+### WP2. Fuel and CO2 prices (price level)
+- Use actual 2025 prices. Monthly gas prices (TTF, about 36–40 EUR/MWh_th rather than 42.9), coal (API2), and the monthly EUA price rather than a flat 74.
+- Either use monthly values in `calibrate()` keyed on the week's month (they are known before the auction, so allowed), or set `conventional: dynamic_fuel_price: true` (about 3 min).
+
+### WP3. Price shape: peaks and negative prices
+- **Negative prices:** renewables under the market premium (EEG) bid below zero. Plausible fixes are a negative marginal cost for subsidised wind and solar, and must-run or minimum output for CHP, biomass and lignite (`p_min_pu`). These are what make the price go negative in surplus hours.
+- **Evening peaks:** thermal plants are 100% available with no start-up costs. Ideas:
+  - planned or forced unavailability (`p_max_pu` < 1, for example 0.85–0.9 for thermal plants, or ENTSO-E/EEX announced outages);
+  - a markup on OCGT and oil, or efficiency spread within carriers so the merit order has steps;
+  - adding the missing large batteries or home storage (about 2 GW / 3 GWh in 2025).
+- Check imports and exports. The neighbours are truncated (no NO, SE, IT), which may cap prices; consider fixed exchange profiles only from data published before the auction.
+
+### WP4. Grid curtailment pattern (mainly June)
+- The cause of the midday solar curtailment is probably that most solar is distribution-connected and is *not* curtailed by TSOs (the observed series covers TSO orders only), plus the 70% `s_max_pu` limit.
+- Candidates:
+  - exempt or partly exempt rooftop and distributed solar from the curtailment counted in the grid run. For example, model solar as non-curtailable in the grid variant, or give it a higher curtailment cost than wind, which reflects the redispatch cost order (§13a EnWG: renewables last, with compensation);
+  - review `s_max_pu` (for example 0.7 → 0.8–1.0, or seasonal: higher in winter because of cooler lines);
+  - account for redispatch reality, where conventional plants are re-dispatched before renewables. This may need a cost on curtailment in the grid run (a small positive cost in the market run does not change the price).
+- The curtailment metric is defined as grid run minus market run, so the definition in `compute_metrics.py` must not change.
+
+### WP5 (optional, later). Structural changes
+Line ratings, node count, and `smooth: true` profiles. Each takes about 15 min with `-c2` and goes through the agent-run queue.
+
+## Working practice
+- **Overfitting guard:** besides the two training weeks, solve 1–2 extra weeks without observed data (for example 2025-03-10 or 2025-11-03) as a plausibility check that nothing explodes: no load shedding, sensible price range. Never open September outcomes.
+- **Before each edit of `workshop/calibration.py` or the config:** `agent-status working`, then `agent-post`. Structure `calibrate()` into named helper functions per WP so the two group members can merge cleanly.
+- Commit small, then `git pull --rebase` before pushing. Push only when the user says so.
+- Keep a short scoring log, one row per change with the reason and both weeks' scores, for example `workshop/notes/scores.md`.
+- Figures use the plot-style skill (`workshop/plotstyle/`).
+- **At the end:** run `agent-run backcast_test -c4 --configfile config/config.backcast.yaml`, check `workshop/submission/2025-09-15.csv` (168 rows), commit and push, then write a handoff note.
+
+## Critical files
+- `workshop/calibration.py`: the main lever.
+- `config/config.backcast.yaml`: capacity targets and fuel price options (or our own overlay config listed after it).
+- `scripts/backcast/solve_week.py`: how `calibrate` is called (line 145) and the market-zone merge happens afterwards.
+- `scripts/backcast/compute_metrics.py`: metric definitions (read-only for us).
+- `data/custom_extra_functionality.py`: our own constraints, if needed.
+- `results/de-backcast-2025/backcast/metrics_summary.csv` and `weeks/*/comparison.png`: the output after each round.
+
+## Verification per step
+1. `~/agent-hub/bin/agent-run backcast_all -c4 --configfile config/config.backcast.yaml`
+2. Compare `metrics_summary.csv` with `workshop/backcast-baseline/metrics_summary.csv`. Look at `comparison.png` for both weeks. Check that `load_shedding_*` has not grown.
+3. Solve an extra unscored week as a sanity check.
