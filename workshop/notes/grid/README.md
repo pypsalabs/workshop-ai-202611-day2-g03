@@ -169,3 +169,27 @@ cost order), i.e. WP4.5 / 4.5b, not in the line limits. Scores therefore unchang
 Open ends: planned outages of German lines (published in advance, allowed for any week) are not in the model and
 would lower capacity in specific weeks; mapping them to OSM lines is work. Cross-border phase shifters (PL, CZ, NL, BE)
 are not modelled. 220 kV impedances after the 380 kV mapping are too low relative to 380 kV lines.
+
+## Step 4.5a + 4.5b in calibrate() (agent wp45, 2026-12-11): rule fixed before the run
+
+**4.5a `zones`** as in the prototype: in the grid variant, `calibrate()` solves the market version of the same
+week first (same calibration up to that point, DE+LU merged as in `solve_week.py`, same constraint hook, same
+`linearized_unit_commitment` setting if the config has one), and the grid run keeps every zone's net position
+hour by hour (soft, slack 1000 EUR/MWh). Reason: redispatch is national and starts from the day-ahead schedule.
+
+**4.5b, the rule: German wind and solar carry the TSOs' published calculatory price in the grid run.**
+- In the grid variant only, every German wind and solar generator gets an extra cost of **325.8 EUR/MWh** per MWh
+  curtailed (implemented as `marginal_cost -= 325.8`, which differs from a curtailment cost only by a constant).
+  The market run is unchanged, so the price is unchanged.
+- Source: the four German TSOs, "Kalkulatorische Preise" for Redispatch 2.0 (netztransparenz.de, Redispatch ->
+  Kalkulatorische Preise): uniform calculatory price for EE plants, period 01.10.2024-30.09.2025 = 325.8 EUR/MWh
+  (Netzreserve 476.9). It is derived from the BNetzA Mindestfaktor decision of 30.11.2020 (§ 13j EnWG, minimum
+  factor 10 for renewables) and the average redispatch cost of non-priority plants (2024/25: +181.10 / -130.40
+  EUR/MWh). TSOs use exactly this price to rank renewables against conventional plants in redispatch, so it is
+  the regulatory counterpart of the model's grid run. It was published before the period and covers all three
+  weeks (Jan, Jun, test week 15-21 Sep 2025); no number is fitted to the training series.
+- Conventional plants keep their marginal costs, as in the TSOs' ranking (cost-based redispatch).
+- Not part of the rule (open end): the uncontrollable rooftop PV share (< 100 kW, outside Redispatch 2.0). The
+  calculatory price applies equally to wind and solar; it does not single out solar.
+- Decision rule fixed in advance: adopt if neither training week's curtailment daily MAE is clearly worse than
+  reference 6b (Jan 33.7, Jun 18.9; noise ~0.3 GWh/day) and price is unchanged (market run untouched).
