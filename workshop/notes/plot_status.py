@@ -5,9 +5,13 @@ Row 2: daily TSO curtailment, model (grid minus market run) vs observed.
 Row 3: German generation in the market run, by technology group.
 
 Run: pixi run python workshop/notes/plot_status.py
+The previous status.png is kept in workshop/notes/status_history/ before it is overwritten.
 """
 
+import shutil
+import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import matplotlib.dates as mdates
@@ -79,5 +83,13 @@ for j, (week, name) in enumerate(WEEKS.items()):
 
 fig.suptitle("Backcast Germany 2025, current state (WP1 wind + WP2 fuel prices)", x=0.01, ha="left",
              fontweight="bold")
+if OUT.exists():  # keep the previous plot as an intermediate
+    HIST = OUT.parent / "status_history"
+    HIST.mkdir(exist_ok=True)
+    rev = subprocess.run(["git", "log", "-1", "--format=%h", "--", str(OUT)], cwd=ROOT,
+                         capture_output=True, text=True).stdout.strip() or "untracked"
+    keep = HIST / f"status_{datetime.now():%Y-%m-%d_%H%M}_{rev}.png"
+    shutil.copy2(OUT, keep)
+    print("previous plot kept as", keep)
 fig.savefig(OUT, dpi=300)
 print(OUT)
