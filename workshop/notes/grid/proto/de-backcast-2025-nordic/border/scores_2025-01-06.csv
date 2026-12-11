@@ -1,0 +1,3 @@
+,curt_GWh,obs_GWh,daily_MAE,daily_corr,load_shed_MWh
+reference,4.25,321.91,45.38,0.44,0.0
+keep trade,616.72,321.91,42.72,0.86,0.0

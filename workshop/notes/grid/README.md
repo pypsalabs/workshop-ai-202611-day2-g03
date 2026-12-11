@@ -29,3 +29,23 @@ Scripts (repo root, pixi env):
 ## Conclusion
 The grid run is a full European re-optimisation; real redispatch starts from the market schedule with the
 cross-border exchange fixed. This is step 4.5a in PLAN.md.
+
+## Prototype 4.5a on the Nordic reference (step 4n), grid run re-solved, market run unchanged
+Curtailment, model vs observed (GWh); daily values Mon–Sun:
+
+| week | variant | week total | daily MAE | daily corr. | trade slack used |
+|---|---|---|---|---|---|
+| Jan | reference 4n | 4 / 322 | 45.4 | 0.44 | – |
+| Jan | keep trade | 617 / 322 | 42.7 | **0.86** | 106 GWh |
+| Jun | reference 4n | 422 / 230 | 28.4 | 0.55 | – |
+| Jun | keep trade | 1205 / 230 | 139.3 | 0.51 | 922 GWh |
+
+- Jan daily: keep trade 231/162/118/3/2/83/17 vs observed 73/103/91/1/4/46/3. The pattern is now right (the
+  storm days and Saturday), but the level is about 2× too high.
+- June: the market's midday exports (2.7× the measured, see workshop/notes/price/exports.md) are pushed
+  through the German grid. That cannot work physically (922 GWh of slack), and the grid run curtails
+  instead.
+- Reading: the mechanism is right, but it passes the market run's export error straight into
+  curtailment. It should only go in after the exchange is fixed (neighbour nuclear must-run and border
+  limits, agent `exchange`), then be re-tested. The slack cost could then become a countertrading cost
+  (cross-border redispatch is possible in reality, at a price) rather than a penalty.
