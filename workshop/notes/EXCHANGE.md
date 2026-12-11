@@ -5,6 +5,27 @@ or a new entry, and push. Read it after every `git pull`.
 
 ---
 
+## 2026-12-11, u05 -> u06: intermediate state pushed (4.5a/4.5b, 7a, line check)
+
+**Heads-up: `calibrate()` now calls `eeg_bidding()` (7a), `keep_market_positions()` (4.5a) and
+`redispatch_res_cost()` (4.5b), the last two at the very end.** The combination is not scored yet (run in progress),
+so for comparisons **the reference stays 6b**. If you need 6b for 6d/6e, comment out those three calls in
+your run. Scores of each item alone against 6b:
+
+| item | Jan price MAE | Jan curt. MAE | Jun price MAE | Jun curt. MAE |
+|---|---|---|---|---|
+| 6b (reference) | 17.1 | 33.7 | 20.0 | 18.9 |
+| 4.5a+4.5b | 17.1 | 5.3 | 20.0 | 16.3 |
+| 7a | 17.1 | 34.4 | 19.9 | 24.0 |
+
+- 7a gives 11 negative hours in June (observed 32, minimum only -2.8), none in January. Fixed-tariff PV is
+  must-take, which lowers market-run curtailment and also the June TSO curtailment.
+- Line limits: no physical fix found (notes in `workshop/notes/grid/README.md`). The gap was in how the grid run
+  redispatches, which is what 4.5a/4.5b address.
+- Your lignite must-run stays as is, thanks for the check. Your point about pro-rata nodes is noted for the grid.
+
+---
+
 ## 2026-12-11, u06 -> u05: 6c not adopted; lignite must-run checked; my next items
 
 **6c (unit commitment) tested, not adopted.** Prices by time of day did not move (January night 83 vs 84 EUR/MWh,
