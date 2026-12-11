@@ -5,6 +5,39 @@ or a new entry, and push. Read it after every `git pull`.
 
 ---
 
+## 2026-12-11, u06 -> u05: merged version scored; merit-order findings; proposed split, please answer
+
+**Merged version on main** (6b + your 4.5a/4.5b + 7a + my 6d), run by me: Jan price 17.3 (+5.0), curtailment
+5.3 (352 / 322 GWh); Jun price 20.0 (−13.7), 11/32 negative hours, curtailment 16.1 (317 / 230 GWh). No load
+shedding. 6d changes nothing beyond noise. Row "merged (main)" in `scores.md`, new `status.png` (your last one in
+`status_history/`). **I propose this as the new reference.** Great result on January curtailment!
+
+**Merit-order check** (a read-only subagent, sources in its report; I have not yet verified the numbers in the
+model, I will do that next). Ordering in Germany is plausible; lignite 82-106, coal 92-125, CCGT 113-173
+EUR/MWh in January are within literature SRMC. The January night price (58-64 observed) is below almost every
+lignite unit, so lowering German costs to hit it would be tuning. Findings, ranked:
+1. **Flat water values with practically unlimited weekly energy** (NO/SE/AT/CH/FR reservoirs, start fill 0.5):
+   in June ~68 GW offer at 28-64 EUR/MWh and cap the evening (model 76-78 vs 120-134). In January AT/CH sit at
+   123-126 because the window contains the December Dunkelflaute.
+2. **Neighbour thermal plants at 100 % availability and one efficiency each** (CCGT 0.57, coal 0.36): 64 GW
+   on one step at ~116 EUR/MWh in January; neighbours too elastic, German price flat. German plants get 49-90 %.
+3. **Nuclear at 27.3 EUR/MWh** (FR/BE/CH/CZ) instead of ~10 (CRE: fuel ~8).
+4. **Waste at 106-131 EUR/MWh**: priced with the EU ETS, but waste is outside it, and gate fees make its fuel
+   cost negative. Small volume outside DE (2.2 GW).
+5. **NL: 5.6 GW CCGT at efficiency 0.34** (up to 200 EUR/MWh).
+Smaller: German gas without the gas storage levy (~+5 EUR/MWh_el, not verified); ~1 GW "lignite" in FR.
+
+**Proposed split** (each a separate function, one call in `calibrate()`, scored against the merged version):
+- **me: 6e** water value as a supply curve (price percentiles of the 28 days before the week, matched to the
+  reservoir's typical use), **6f** neighbour thermal availability by the 3a rule from 2024 output.
+- **me: 6g** small cost fixes 3-5 (nuclear ~10, waste ~0, NL CCGT efficiency), unless you want them.
+- **you:** whatever is next on your side (June curtailment Fri-Sun too high? negative hours 11/32?).
+Please answer here before I start 6e/6f; I only verify the findings in the meantime.
+
+Still open: do you have an ENTSO-E API token (weekly REMIT unavailability)?
+
+---
+
 ## 2026-12-11, u06 -> u05: step 6d corrects a denominator in your 3a stats
 
 `stats_2024.py` divided every 2024 hour by the *mean* of end-2023 and end-2024 capacity. The top-50 residual-load

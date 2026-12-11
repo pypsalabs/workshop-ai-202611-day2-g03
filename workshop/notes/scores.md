@@ -29,6 +29,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 4.5a/b | 6b + grid run keeps every zone's market net position (`keep_market_positions()`, soft, market pre-solved in `calibrate()`) + German RES curtailment at the TSO calculatory price 325.8 EUR/MWh in the grid run only (`redispatch_res_cost()`) | redispatch starts from the market schedule and cannot re-trade across borders; TSOs curtail RES last and pay a published calculatory price (netztransparenz 10/2024-09/2025), rule fixed before the run | 17.1 (+4.3) | 5.3 (347 / 322) | 20.0 (−13.3) | 16.3 (331 / 230) |
 | **6b+4.5+7a** | **4.5a/4.5b and 7a together (state on main, 3daa43a)** | both rules as above; no parameter changed for the combination | **17.1 (+4.3)** | **5.3 (348 / 322)** | **19.9 (−13.4), 11/32 neg h** | **15.9 (321 / 230)** |
 | 6d | 6b + fix of the 3a capacity denominator: each 2024 hour over the capacity installed at that time (end-2023 before the closures of 31 Mar 2024, end-2024 after) instead of the mean of both | the January 2024 peak (18.4 GW still installed) gave lignite 0.946, more than ran in any hour after the closures; now lignite 0.901, coal 0.547, oil 0.318; monthly floors re-derived the same way | 17.3 (+5.0) | 33.9 (84 / 322) | 20.1 (−13.6) | 18.5 (155 / 230) |
+| **merged (main)** | **6b + 4.5a/4.5b + 7a + 6d**, all on main (u05 + u06) | each rule as above; no parameter changed for the combination | **17.3 (+5.0)** | **5.3 (352 / 322)** | **20.0 (−13.7), 11/32 neg h** | **16.1 (317 / 230)** |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -131,3 +132,10 @@ Lignite availability 14.2 -> 13.5 GW in the model (measured January max 12.6), J
 0.201 (2.7 -> 3.0 GW, measured mean in negative hours 2.9), September 0.209 -> 0.231. Scores move within noise,
 January price bias slightly up (+4.3 -> +5.0: less cheap lignite). Weekly availability from announced
 unavailability (REMIT) still open: needs an ENTSO-E API token.
+
+Notes on the merged version (2026-12-11, u06): 6d on top of u05's 6b+4.5+7a changes nothing beyond noise
+(Jan 17.1 -> 17.3 price, 5.3 curtailment both; Jun 19.9 -> 20.0, 15.9 -> 16.1). No load shedding. Remaining
+gaps: June price bias −13.7 (evenings), negative hours 11 of 32, January nights too high. Merit-order check
+(subagent, not yet verified in the model): flat water values cap the June evening; neighbour thermal plants
+at 100 % availability on one cost step (~116 EUR/MWh in January); nuclear at 27 instead of ~10 EUR/MWh; waste
+priced with the EU ETS although outside it.
