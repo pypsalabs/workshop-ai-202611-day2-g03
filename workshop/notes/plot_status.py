@@ -5,8 +5,8 @@ Row 2: daily TSO curtailment, model (grid minus market run) vs observed.
 Row 3: German generation in the market run, by technology group.
 
 Run: pixi run python workshop/notes/plot_status.py [--run RUN] [--title TITLE]
-  default run de-backcast-2025 (the reference model) -> status.png;
-  another run, e.g. de-backcast-2025-nordic -> status_nordic.png.
+  default run de-backcast-2025-nordic (the reference model since 2026-12-11) -> status.png;
+  another run, e.g. de-backcast-2025 (old reference) -> status_de-backcast-2025.png.
 The previous plot is kept in workshop/notes/status_history/ before it is overwritten.
 """
 
@@ -26,15 +26,15 @@ ROOT = next(p for p in [Path.cwd(), *Path.cwd().parents] if (p / "workshop/plots
 sys.path.insert(0, str(ROOT / "workshop/plotstyle"))
 import studystyle as st  # noqa: E402
 
-REFERENCE = "de-backcast-2025"
+REFERENCE = "de-backcast-2025-nordic"
 ap = argparse.ArgumentParser()
 ap.add_argument("--run", default=REFERENCE, help="run name in results/")
-ap.add_argument("--title", default="WP1 wind + WP2 fuel prices", help="what the state contains")
+ap.add_argument("--title", default="WP1 + WP2 + NO/SE with water value", help="what the state contains")
 args = ap.parse_args()
 
 RES = ROOT / f"results/{args.run}/backcast"
 WEEKS = {"2025-01-06": "6 to 12 January", "2025-06-23": "23 to 29 June"}
-suffix = "" if args.run == REFERENCE else "_" + args.run.removeprefix(REFERENCE + "-")
+suffix = "" if args.run == REFERENCE else "_" + args.run
 OUT = ROOT / f"workshop/notes/status{suffix}.png"
 
 st.use()

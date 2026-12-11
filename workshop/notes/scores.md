@@ -24,7 +24,7 @@ bias goes to zero; January price rises by 19 EUR/MWh on average above observed (
 0.91 -> 0.88). So in January, either too few cheap resources set the price (imports, lignite and
 coal availability, wind after WP1) or the thermal efficiencies are too low. Not tuned away.
 
-Notes on step 3n (variant, not yet adopted as reference): no load shedding left anywhere (the
+Notes on step 3n (adopted as the reference model on 2026-12-11): no load shedding left anywhere (the
 reference still sheds 605 MWh in Germany in January). Without the water value the variant scored
 Jan 30.4 (+21.2) / 45.9 and Jun 34.8 (−24.0) / 72.0. With it: January price closer, June price now
 5 EUR/MWh too low, June curtailment better, January curtailment gone. Water values: Jan NO2 61.0,

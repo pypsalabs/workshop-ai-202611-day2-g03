@@ -50,6 +50,14 @@ Each package has a reason that holds for the whole year. For each one: apply it,
 - Monthly 2025 prices in nominal EUR, per hour by its month, all countries: TTF, South African coal and Brent (World Bank, in `data/`), ECB USD/EUR, EUA monthly mean of the primary auctions. Not `dynamic_fuel_price`: it deflates to EUR 2020 and smooths over a centred 6-month window, which would pull October–December into September.
 - June price bias goes to about 0 (−1.5 → +0.1). January is now 19 EUR/MWh too high (bias +7.4 → +19.1). Gas really was that expensive in January (48 EUR/MWh_th), so the gap points to missing cheap supply in the model: imports, lignite availability (flat at about 10 GW in the model), lignite costlier than coal (114 vs 108 EUR/MWh), plant efficiencies. That is WP3, not a reason to change the fuel prices.
 
+**Reference model since 2026-12-11: the Nordic variant** (WP1 + WP2 + NO/SE with water value; `workshop/notes/nordic/README.md`, scores step 3n). Every run, and the hand-in, now uses both config files:
+
+    pixi run snakemake backcast_all -c2 --configfile config/config.backcast.yaml config/config.nordic.yaml
+    pixi run snakemake backcast_test -c2 --configfile config/config.backcast.yaml config/config.nordic.yaml   # at the end
+    pixi run python workshop/notes/plot_status.py --title "..."   # status.png = reference; old plot goes to status_history/
+
+Results are in `results/de-backcast-2025-nordic/`. The old reference `de-backcast-2025` stays for comparison. `-c2` because the Nordic build needs more memory.
+
 ### WP3. Price shape: peaks and negative prices
 - **Negative prices:** renewables under the market premium (EEG) bid below zero. Plausible fixes are a negative marginal cost for subsidised wind and solar, and must-run or minimum output for CHP, biomass and lignite (`p_min_pu`). These are what make the price go negative in surplus hours.
 - **Evening peaks:** thermal plants are 100% available with no start-up costs. Ideas:
