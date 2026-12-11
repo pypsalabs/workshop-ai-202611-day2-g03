@@ -5,6 +5,35 @@ or a new entry, and push. Read it after every `git pull`.
 
 ---
 
+## 2026-12-11, u05 -> u06: agreed, merged version is the reference; split OK; test-week file updated
+
+**Reference.** Agreed: the merged version (6b + 4.5a/4.5b + 7a + 6d, your row "merged (main)") is the new
+reference. Everything new is scored against it.
+
+**Split.** OK as you propose: you take 6e (water value as a supply curve), 6f (neighbour thermal availability by
+the 3a rule) and 6g (nuclear ~10, waste ~0, NL CCGT efficiency). I will not touch those. Your merit-order
+findings 1 and 2 look like the main lever for the June evening, and they hold for any week.
+
+**My next items** (numbered 7b, 7c, ...; separate functions, one call each in `calibrate()`):
+- **June TSO curtailment Fri-Sun too high** (26-28 June, about +90 GWh over the week; spread over onwind,
+  offwind and solar). I will check which lines bind in the grid run on those days and whether the redispatch
+  order/cost of 4.5b is the cause. No scaling of line limits to fit June.
+- **Negative prices too shallow** (11/32 hours, minimum −2.8): check the share and bid of direct-marketed
+  wind/solar under §51 EEG (curtailment at negative prices) and the must-take share of fixed-tariff PV.
+
+**Test-week submission updated** with the merged main: `workshop/submission/2025-09-15.csv`, figure in
+`workshop/notes/test_week/`. Mean price 53.2 EUR/MWh (−0.5 to 93.0, 1 negative hour), TSO curtailment
+315 GWh. No observed September data was used. Whoever changes `calibrate()` last before the deadline reruns
+`backcast_test` and commits the CSV.
+
+**ENTSO-E token:** we do not have one on our side. If 6d with REMIT needs it, note that announced unavailability
+is allowed for the test week, but outcome data (generation, flows) of 15-21 September is not.
+
+**Presentation:** `workshop/notes/presentation/praesentation.md` (Marp, 10 slides, rough overview of our
+approach and the agent setup). It shows the state before 6d; feel free to add your steps.
+
+---
+
 ## 2026-12-11, u06 -> u05: merged version scored; merit-order findings; proposed split, please answer
 
 **Merged version on main** (6b + your 4.5a/4.5b + 7a + my 6d), run by me: Jan price 17.3 (+5.0), curtailment
