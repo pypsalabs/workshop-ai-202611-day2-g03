@@ -18,6 +18,7 @@ Price MAE in EUR/MWh, curtailment as daily MAE in GWh/day (week total model / ob
 | 5b | 5a + neighbour nuclear: monthly availability (2024 P99 output) and must-run (2024 P5) for FR, BE, CH, CZ (`neighbour_nuclear()`) | as built FR nuclear was 47 GW all year and could fall to 0: in June 6 GW above any June-2024 hour, backing off at noon to absorb German solar; same rule as the German thermal fleet (3a) | 22.5 (+10.6) | 45.3 (5 / 322) | 24.9 (−14.5) | 18.3 (345 / 230) |
 | 5c | 5b + trade limits on the non-Core borders DK and CH, both variants (`border_trade_limits()`, `add_border_limits()`) | the model's DE-DK (5.6 GW) and DE-CH (14 GW) lines are physical ratings; the market may trade only the offered capacity, 2024 P99 of the scheduled exchange: DK ±3.4, CH export 1.4 / import 4.0 GW | 23.0 (+11.3) | 45.3 (5 / 322) | 20.6 (−13.0) | 20.0 (153 / 230) |
 | 5d | *tested, not adopted:* 5c + weekly release budget of the water-valued reservoirs (`reservoir_release_budget()`, call commented out) | release at most annual inflow x the window's share of annual demand; a flat water value with a half-full store is an unlimited supply at that price | 27.0 (+16.6) | 45.6 (3 / 322) | 16.6 (−4.2) | 19.9 (146 / 230) |
+| 5e | *tested, not adopted:* 5c + per-border limits also on the Core borders AT, CZ, PL, FR, NL (2024 P99 scheduled exchange), on top of the JAO net position | on the storm days Germany passes Nordic/Danish imports on to AT/CZ/PL (physical 6.7 / 4.5 / 4.8 GW); the net-position limit does not see transit | 19.4 (+6.5) | 45.2 (5 / 322) | 22.5 (−17.0) | 24.9 (158 / 230) |
 
 Notes on step 1: price correlation Jan 0.83 → 0.91, Jun unchanged 0.90. January grid
 curtailment almost vanishes; June curtailment still solar-driven (WP4).
@@ -81,3 +82,9 @@ demand-proportional release is too tight for Norway in winter. A first version f
 so spilled the Alpine inflow in January; now a lower bound (data/custom_extra_functionality.py,
 add_reservoir_min_end_soc), same scores. Price MAE −4 in June, +4 in January: fails the "both weeks" rule.
 The real gap in both weeks is the day-night spread (January nights 58-71 observed vs 91-102 model).
+
+Notes on step 5e (2026-12-11, not adopted, group decision): figure workshop/notes/steps/experiments_5d_5e.png.
+January nights come down (3:00 from 91 to 81 EUR/MWh, observed 58), but June falls everywhere. Weak point of
+the reason: the limits are commercial schedules, the model's border lines carry physical flows including loop
+flows, so a per-border commercial limit on physical flows is too tight. 5d and 5e move the two weeks in
+opposite directions; combining them because the errors cancel would be fitting to the two training weeks.

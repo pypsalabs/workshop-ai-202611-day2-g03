@@ -73,7 +73,9 @@ Open, in order of expected effect:
    Tried: a weekly release budget proportional to demand (step 5d): lifts the level, not the shape; −4 June,
    +4 January; not adopted. The gap is the day-night spread, also in January nights.
 3. **January storm days** (6-7 Jan, observed 10-30, model 63-90): Germany imports Nordic/Danish power at the water
-   value and passes it to AT/CZ/PL. Linked to 2. and to the Core domain only limiting the net position.
+   value and passes it to AT/CZ/PL. Tried: per-border Core limits from 2024 schedules (step 5e): January −3.6,
+   June +1.9; not adopted (commercial limits on physical flows). A flow-based (PTDF) Core constraint would be the
+   faithful version.
 4. **Negative prices** (0 vs 32 hours in June): the market run now sheds 404 GWh in June itself, so the price sits at
    0; negative values need negative bids of EEG direct-marketed plants.
 5. WP1 re-test (with / without the wind curves), then the test week run and hand-in.
