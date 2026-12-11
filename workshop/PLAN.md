@@ -74,6 +74,20 @@ Results are in `results/de-backcast-2025-nordic/`. The old reference `de-backcas
   - account for redispatch reality, where conventional plants are re-dispatched before renewables. This may need a cost on curtailment in the grid run (a small positive cost in the market run does not change the price).
 - The curtailment metric is defined as grid run minus market run, so the definition in `compute_metrics.py` must not change.
 
+### WP4.5. Grid run keeps the market's trade (redispatch from the market schedule)
+State after WP1–WP3 (`status_de-backcast-2025.png`): curtailment Jan 73 / 322 GWh (far too low), Jun 594 / 230 GWh (far too high, solar 322 of it). Diagnosis in `workshop/notes/grid/README.md` (scripts `diag_grid.py`, `diag_wind_avail.py`):
+- **The wind is not the cause in January.** On the storm days 6–8 Jan the model has 43 / 43 / 28 GW of wind available, against 46 / 43 / 30 GW measured plus TSO-curtailed. The energy is there; the grid run absorbs it.
+- **The grid run is too free.** It re-optimises all of Europe from scratch, including cross-border trade. January: it mostly cuts lignite (−112 GWh) and shifts exports; the north–south cut over 51.5° N never binds (max 14 of 38 GW). June: it changes DE-LU's net exchange by 4.9 GW on average against the market run (net export −2.3 vs +1.3 GW) and then curtails German solar and wind.
+- **In reality**, TSOs redispatch after the day-ahead auction. The scheduled exchange with each neighbour is fixed by then, so congestion inside Germany has to be relieved by German plants and curtailment. This holds for any week. It is one of the organisers' "hard" nudges ("grid run keeps market trade", "redispatch from market schedule").
+
+**Step 4.5a, keep market trade.** In the grid variant, `calibrate()` first solves the market version of the same network (same calibration, zone merged as in `solve_week.py`, same constraint hook). The grid run then keeps DE-LU's net exchange with every neighbour at the market result, hour by hour. The constraint is soft, with slack at 1000 EUR/MWh, and slack use is reported. This costs one extra market solve per grid solve (about 20 s, 1.2 GB). The workflow and `compute_metrics.py` are untouched. Prototype: `workshop/notes/grid/wp45.py` and `run_proto.py` (re-solves only the grid variant, writes nothing into results/).
+- Expected: more curtailment in January (the north has to be relieved inside Germany). In June the direction is open: imports can no longer replace German solar, but the market's large noon exports must now cross the German grid.
+- Test on the Nordic reference (`de-backcast-2025-nordic`) once it is built; record as step 4.5a in `scores.md`.
+
+**Step 4.5b, only if June solar curtailment stays too high: solar last in the redispatch order.** Most solar is distribution-connected and is curtailed by DSOs, which the observed series does not cover. In addition, §13 EnWG/Redispatch 2.0 curtails renewables only when it relieves the line much more than conventional plants would (BNetzA minimum factor 10). This could become a curtailment cost on solar in the grid run only. The factor would come from regulation, not be fitted to the training weeks.
+
+**Not planned:** lowering `s_max_pu` or line ratings until January matches. That would be tuning to the training series, and it pushes June up.
+
 ### WP5 (optional, later). Structural changes
 Line ratings, node count, and `smooth: true` profiles. Each takes about 15 min with `-c2` and goes through the agent-run queue.
 
