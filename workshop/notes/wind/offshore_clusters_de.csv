@@ -1,0 +1,10 @@
+# German offshore wind farms in operation at the start of 2025, grouped by cluster and the model node whose
+# offshore region contains them (resources/de-backcast-2025/offshore_regions.geojson).
+# Capacities in MW from public farm lists (operators / Wikipedia "List of offshore wind farms in Germany");
+# known before 2025, no outcome data. Used only as shares: calibrate() rescales to the model's DE total.
+cluster,node,sea,mw,farms
+Borkum/Norderney (DolWin/BorWin),DE0 36AC,North Sea,4985,"alpha ventus, BARD 1, Borkum Riffgrund 1+2, Trianel Borkum 1+2, Global Tech I, Gode Wind 1-3, Merkur, Deutsche Bucht, Veja Mate, Hohe See, Albatros, Nordsee One, Riffgat"
+Helgoland/Sylt (HelWin/SylWin),DE0 44AC,North Sea,2091,"Amrumbank West, Meerwind Sued/Ost, Nordsee Ost, Kaskasi, Butendiek, DanTysk, Sandbank"
+Weser/Elbe,DE0 18AC,North Sea,111,Nordergruende
+East of Ruegen (Lubmin),DE0 37AC,Baltic,1211,"Wikinger, Arkona, Baltic Eagle"
+Darss (Bentwisch/Rostock),DE0 62AC,Baltic,336,"EnBW Baltic 1+2"
